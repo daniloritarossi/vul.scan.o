@@ -306,6 +306,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 """
 
 
+_WITNESS_NO = "<span class='warn'>no</span>"
+
+
 def _esc(v) -> str:
     return escape("" if v is None else str(v))
 
@@ -423,7 +426,10 @@ def to_html(report: dict) -> str:
             f"<td class='num'>{unprot_txt}</td>"
             # Se la coda non e' testimoniata, cancellare le ultime righe non
             # sarebbe rilevabile: e' un limite che deve stare NEL documento.
-            f"<td>{'yes' if chain.get('tail_witnessed') else "<span class='warn'>no</span>"}</td>"
+            # Virgolette doppie dentro una f-string a virgolette doppie sono
+            # valide solo da Python 3.12 (PEP 701): su 3.11 il modulo non
+            # compilava e l'applicazione non partiva.
+            f"<td>{'yes' if chain.get('tail_witnessed') else _WITNESS_NO}</td>"
             f"<td class='mono'>{_esc(', '.join(str(i) for i in broken) or '—')}</td></tr>")
     parts.append("</tbody></table>")
     overall = report.get("integrity_verdict")
