@@ -120,6 +120,10 @@ def detect_tool(doc) -> str:
         results = doc.get("results")
         if isinstance(results, list) and (not results or "check_id" in results[0]):
             return "semgrep"
+        # Un JSONL con UNA sola riga (nuclei o trufflehog con un solo
+        # risultato, caso comune) arriva qui come oggetto singolo, non come
+        # lista: senza questo passaggio veniva rifiutato come "non riconosciuto".
+        doc = [doc]
     if isinstance(doc, list) and doc and isinstance(doc[0], dict):
         first = doc[0]
         if "template-id" in first or "templateID" in first or "template" in first:
