@@ -57,7 +57,7 @@
               <li><a href="#header"><span lang="en">Header &amp; onboarding</span><span lang="it">Intestazione e onboarding</span></a></li>
               <li><a href="#kpi">KPI</a></li>
               <li><a href="#query"><span lang="en">Scan query &amp; console</span><span lang="it">Query e console</span></a></li>
-              <li><a href="#graph"><span lang="en">Product network</span><span lang="it">Rete prodotti</span></a></li>
+              <li><a href="#graph"><span lang="en">Product map</span><span lang="it">Mappa del prodotto</span></a></li>
               <li><a href="#panels"><span lang="en">Insight panels</span><span lang="it">Pannelli di analisi</span></a></li>
               <li><a href="#howto"><span lang="en">Procedures</span><span lang="it">Procedure</span></a></li>
             </ol>
@@ -369,39 +369,95 @@
           <li><span lang="en">the resolved runtime dependencies (<em>“Real dependencies resolved: {n} package(s) across {a} asset(s)”</em>);</span><span lang="it">le dipendenze runtime risolte (<em>«Real dependencies resolved: {n} package(s) across {a} asset(s)»</em>);</span></li>
           <li><span lang="en">the closing line <em>“Scan complete · {n} asset(s)”</em>.</span><span lang="it">la riga finale <em>«Scan complete · {n} asset(s)»</em>.</span></li>
         </ul>
+        <p lang="en">The message colours stay readable in both themes: the console keeps its own palette, dark text on the light console and light text on the dark one.</p>
+        <p lang="it">I colori dei messaggi restano leggibili in entrambi i temi: la console mantiene una palette propria, testo scuro sulla console chiara e testo chiaro su quella scura.</p>
+
+        <h4><span class="n">7</span>SCAN RESULT</h4>
+        <figure>
+          <img src="img/dash-summary.webp" alt="Scan result summary" loading="lazy" />
+          <figcaption>
+            <span lang="en"><b>The outcome at a glance</b> — a real scan for <em>OpenSSH 9.6</em>, with its date and CLEAR:
+              every host running a version up to 9.6 (9.6p1 included) is vulnerable, and the hosts that could not be checked
+              are listed at the bottom.</span>
+            <span lang="it"><b>L'esito a colpo d'occhio</b> — una scansione reale per <em>OpenSSH 9.6</em>, con data e PULISCI:
+              ogni host con una versione fino alla 9.6 (compresa la 9.6p1) è vulnerabile, e gli host che non si sono potuti
+              verificare sono elencati in fondo.</span>
+          </figcaption>
+        </figure>
+        <p lang="en">
+          When the scan ends, this panel appears between the query and the product map. It answers the question the console
+          only answers line by line: <strong>where is the product, and is it the vulnerable version?</strong>
+        </p>
+        <p lang="it">
+          A fine scansione questo pannello compare fra la query e la mappa del prodotto. Risponde alla domanda a cui la
+          console risponde solo riga per riga: <strong>dove si trova il prodotto, ed è la versione vulnerabile?</strong>
+        </p>
+        <div class="scroll-x">
+          <table>
+            <thead>
+              <tr><th><span lang="en">Tile</span><span lang="it">Riquadro</span></th><th><span lang="en">Meaning</span><span lang="it">Significato</span></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>FOUND ON</td><td><span lang="en">Hosts where the product was seen, out of the hosts scanned.</span><span lang="it">Host dove il prodotto è stato visto, sul totale degli host scansionati.</span></td></tr>
+              <tr><td>VULNERABLE</td><td><span lang="en">Of those, how many run an affected version; the line below counts the <em>uncertain</em> ones.</span><span lang="it">Di questi, quanti eseguono una versione colpita; la riga sotto conta gli <em>incerti</em>.</span></td></tr>
+              <tr><td>NOT PRESENT</td><td><span lang="en">The host answered and the product was not there.</span><span lang="it">L'host ha risposto e il prodotto non c'era.</span></td></tr>
+              <tr><td>NOT VERIFIED</td><td><span lang="en">No connection, a name that does not resolve, or no banner on the product's ports. The product is <em>unknown</em> there, not absent: the hosts are listed at the bottom, and hovering one shows the exact reason.</span><span lang="it">Nessuna connessione, un nome che non risolve o nessun banner sulle porte del prodotto. Lì il prodotto è <em>sconosciuto</em>, non assente: gli host sono elencati in fondo e passandoci sopra si legge il motivo esatto.</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p lang="en">The line under the tiles states <strong>what the verdict was compared with</strong>, because it changes how far you can trust it:</p>
+        <p lang="it">La riga sotto i riquadri dichiara <strong>con che cosa è stato confrontato l'esito</strong>, perché cambia quanto ci si può fidare:</p>
+        <ul class="tight">
+          <li><span lang="en"><strong>the version in your query</strong> (<em>OpenSSH 9.6</em>): a real comparison. Only the numeric release counts, so <code>9.6p1</code> (OpenSSH portable) is 9.6, and the epoch and revision of a Debian package (<code>1:8.2p1-4ubuntu0.13</code>) are ignored;</span><span lang="it"><strong>la versione nella ricerca</strong> (<em>OpenSSH 9.6</em>): un confronto vero. Conta solo la release numerica, quindi <code>9.6p1</code> (OpenSSH portable) è la 9.6, e l'epoch e la revisione di un pacchetto Debian (<code>1:8.2p1-4ubuntu0.13</code>) sono ignorati;</span></li>
+          <li><span lang="en"><strong>a range inferred by the AI</strong>, when the query has no version: check it. The same query can get a different range on another run, and <em>all</em> marks every installed version as vulnerable;</span><span lang="it"><strong>un intervallo dedotto dall'AI</strong>, quando la ricerca non ha versione: va verificato. La stessa ricerca può ottenere un intervallo diverso in un'altra esecuzione, e <em>all</em> segna come vulnerabile ogni versione installata;</span></li>
+          <li><span lang="en"><strong>nothing</strong>: presence only, every host with the product is <em>uncertain</em>. Add a version to the query for a real answer.</span><span lang="it"><strong>niente</strong>: solo presenza, ogni host con il prodotto è <em>incerto</em>. Aggiungi una versione alla ricerca per una risposta vera.</span></li>
+        </ul>
+        <p lang="en">The table lists the hosts where the product was found, worst first, with the detected version, the verdict, the OSV CVE count and how the host was checked (<code>banner-grab</code> from outside, <code>auth-ssh</code> with credentials). Up to eight rows are shown; <span class="badge">EXPORT XLS</span> in the console exports every one.</p>
+        <p lang="it">La tabella elenca gli host dove il prodotto è stato trovato, dal peggiore, con versione rilevata, esito, numero di CVE OSV e modalità di verifica (<code>banner-grab</code> dall'esterno, <code>auth-ssh</code> con credenziali). Si vedono fino a otto righe; <span class="badge">EXPORT XLS</span> nella console le esporta tutte.</p>
+        <p lang="en"><strong>The last scan stays.</strong> Leaving the dashboard — clicking a host opens its findings — no longer loses it: on return, your last <em>completed</em> scan is read back from the scan ledger with its date (shown in the header and beside the product on the map), and the console says <em>“Last scan restored”</em>. A scan interrupted by leaving the page mid-stream is not restored; the previous completed one is. <span class="badge">CLEAR</span> hides it from the dashboard: it is not deleted — the ledger is append-only and the Audit page still has it — and your next scan shows up again.</p>
+        <p lang="it"><strong>L'ultima scansione resta.</strong> Uscire dalla dashboard — un clic su un host apre i suoi findings — non la fa più perdere: al ritorno, la tua ultima scansione <em>completata</em> viene riletta dal registro delle scansioni con la sua data (nell'intestazione e accanto al prodotto sulla mappa), e la console scrive <em>«Ultima scansione ripristinata»</em>. Una scansione interrotta lasciando la pagina durante lo stream non viene ripristinata: si vede la precedente completata. <span class="badge">PULISCI</span> la nasconde dalla dashboard: non la cancella — il registro è append-only e la pagina Audit la conserva — e la tua prossima scansione torna a comparire.</p>
       </section>
 
       <!-- ======================================= GRAPH -->
       <section class="block" id="graph">
-        <h2>DETECTED PRODUCTS NETWORK</h2>
+        <h2><span lang="en">PRODUCT MAP · HOSTS &amp; LINKED LIBRARIES</span><span lang="it">MAPPA DEL PRODOTTO · HOST E LIBRERIE COLLEGATE</span></h2>
 
         <figure>
-          <img src="img/dash-network.webp" alt="Detected products network graph" loading="lazy" />
+          <img src="img/dash-network.webp" alt="Product map: hosts and linked libraries" loading="lazy" />
           <figcaption>
-            <span lang="en"><b>The dependency orbit</b> — a real measurement, not the demo: OpenSSH 9.6 as found on two
-              authenticated Linux hosts, with the packages it links ranked worst first.</span>
-            <span lang="it"><b>L'orbita delle dipendenze</b> — una misura reale, non la demo: OpenSSH 9.6 come rilevato su due
-              host Linux autenticati, con i pacchetti collegati ordinati dal peggiore.</span>
+            <span lang="en"><b>Where it runs, what it links</b> — a real scan for OpenSSH 9.6: the squares are the hosts where
+              it was found, coloured by verdict, the circles the libraries it links, read over SSH on the two authenticated
+              Linux hosts. The scan date sits beside the product.</span>
+            <span lang="it"><b>Dove gira, cosa collega</b> — una scansione reale per OpenSSH 9.6: i quadrati sono gli host dove è
+              stato trovato, colorati per esito, i cerchi le librerie che collega, lette via SSH sui due host Linux autenticati.
+              La data della scansione è accanto al prodotto.</span>
           </figcaption>
         </figure>
 
         <h3><span lang="en">Page Overview</span><span lang="it">Panoramica</span></h3>
         <p lang="en">
-          This panel is more interesting than it first looks, because <strong>it does not draw assumptions from a
-            table</strong> — it draws dependencies actually measured on your hosts. Understanding how it is built tells
-          you exactly when to trust it.
+          The map shows two different things around the product, and keeps them visibly apart: <strong>squares</strong>
+          are the hosts where the scan found it, coloured by verdict; <strong>circles</strong> are the libraries it actually
+          links. Hosts come from every kind of check, banner included. Libraries need much more: they are read over SSH, on
+          authenticated Linux hosts where the product is installed — so a scan of banner-only hosts shows squares and no
+          circles, and that is a limit of the evidence, not an error. Neither layer is drawn from a table: both are
+          measured on your hosts.
         </p>
         <p lang="it">
-          Questo pannello è più interessante di quanto sembri, perché <strong>non disegna ipotesi prese da una
-            tabella</strong>: disegna dipendenze effettivamente misurate sui tuoi host. Capire come viene costruito ti
-          dice esattamente quando fidarti.
+          La mappa mostra due cose diverse attorno al prodotto, e le tiene visibilmente separate: i <strong>quadrati</strong>
+          sono gli host dove la scansione l'ha trovato, colorati per esito; i <strong>cerchi</strong> sono le librerie che
+          collega davvero. Gli host arrivano da ogni tipo di verifica, banner compreso. Le librerie chiedono molto di più: si
+          leggono via SSH, sugli host Linux autenticati dove il prodotto è installato — quindi una scansione di host verificati
+          solo dal banner mostra quadrati e nessun cerchio, ed è un limite delle prove disponibili, non un errore. Nessuno dei
+          due strati è preso da una tabella: entrambi sono misurati sui tuoi host.
         </p>
 
         <h3><span lang="en">How It Works</span><span lang="it">Come funziona</span></h3>
         <ol class="steps">
-          <li><span lang="en"><strong>Identification</strong> — the searched text resolves to a canonical product (alias match, or OSINT fallback). That becomes the central body the two orbits turn around.</span><span lang="it"><strong>Identificazione</strong> — il testo cercato viene risolto in un prodotto canonico (corrispondenza per alias o fallback OSINT). Diventa il corpo centrale attorno a cui girano le due orbite.</span></li>
+          <li><span lang="en"><strong>Identification</strong> — the searched text resolves to a canonical product (alias match, or OSINT fallback). That becomes the central body the rings turn around.</span><span lang="it"><strong>Identificazione</strong> — il testo cercato viene risolto in un prodotto canonico (corrispondenza per alias o fallback OSINT). Diventa il corpo centrale attorno a cui girano gli anelli.</span></li>
+          <li><span lang="en"><strong>Hosts</strong> — every host where the product was found becomes a square on the innermost ring, coloured by its verdict: red vulnerable, amber uncertain, green not affected. Hovering one shows its detected version, verdict, CVE count and how it was checked; the list beside the map ranks them worst first.</span><span lang="it"><strong>Host</strong> — ogni host dove il prodotto è stato trovato diventa un quadrato sull'anello più interno, colorato per esito: rosso vulnerabile, ambra incerto, verde non colpito. Passandoci sopra si leggono versione rilevata, esito, numero di CVE e modalità di verifica; la lista accanto alla mappa li ordina dal peggiore.</span></li>
           <li><span lang="en"><strong>Dependencies</strong> — on each authenticated Linux asset where the product is found, the scanner runs <code>ldd</code> over the product binary to list the shared libraries it really links, then maps every library to its owning package with <code>dpkg -S</code> (Debian/Ubuntu) or <code>rpm -qf</code> (RHEL/Fedora). The graph shows the union of those packages across all assets.</span><span lang="it"><strong>Dipendenze</strong> — su ogni asset Linux autenticato dove il prodotto è presente, lo scanner esegue <code>ldd</code> sul binario del prodotto per elencare le librerie condivise realmente collegate, poi associa ogni libreria al pacchetto che la fornisce con <code>dpkg -S</code> (Debian/Ubuntu) o <code>rpm -qf</code> (RHEL/Fedora). Il grafo mostra l'unione di quei pacchetti su tutti gli asset.</span></li>
-          <li><span lang="en"><strong>Inter-dependency links</strong> — for each dependency library, its direct <code>DT_NEEDED</code> entries are read with <code>objdump -p</code> (fallback <code>readelf -d</code>) and resolved back to packages. A dashed edge A→B is drawn <em>only</em> when A really links B. That distance is what places a package: the <b>inner orbit</b> holds what the product links directly, the <b>outer orbit</b> what a dependency drags in behind it.</span><span lang="it"><strong>Collegamenti fra dipendenze</strong> — per ogni libreria di dipendenza vengono lette le voci dirette <code>DT_NEEDED</code> con <code>objdump -p</code> (fallback <code>readelf -d</code>) e risolte nuovamente in pacchetti. Un arco tratteggiato A→B viene disegnato <em>solo</em> quando A collega davvero B. È quella distanza a decidere la posizione: l'<b>orbita interna</b> tiene ciò che il prodotto collega direttamente, l'<b>orbita esterna</b> ciò che una dipendenza si trascina dietro.</span></li>
+          <li><span lang="en"><strong>Inter-dependency links</strong> — for each dependency library, its direct <code>DT_NEEDED</code> entries are read with <code>objdump -p</code> (fallback <code>readelf -d</code>) and resolved back to packages. A dashed edge A→B is drawn <em>only</em> when A really links B. That distance is what places a library: the solid ring holds what the product links directly, the dashed ring what another library drags in behind it.</span><span lang="it"><strong>Collegamenti fra dipendenze</strong> — per ogni libreria di dipendenza vengono lette le voci dirette <code>DT_NEEDED</code> con <code>objdump -p</code> (fallback <code>readelf -d</code>) e risolte nuovamente in pacchetti. Un arco tratteggiato A→B viene disegnato <em>solo</em> quando A collega davvero B. È quella distanza a decidere la posizione: l'anello continuo tiene ciò che il prodotto collega direttamente, quello tratteggiato ciò che un'altra libreria si trascina dietro.</span></li>
           <li><span lang="en"><strong>Noise filtering</strong> — ubiquitous base libraries (libc, the loader, libgcc/libstdc++) are removed, because they connect to everything and inform nothing.</span><span lang="it"><strong>Filtro del rumore</strong> — le librerie di base onnipresenti (libc, il loader, libgcc/libstdc++) vengono rimosse, perché collegano tutto e non informano di nulla.</span></li>
           <li><span lang="en"><strong>Inherited risk</strong> — each package is then looked up in the risk index built by the latest posture run. Colour is severity, size is the number of known CVEs, brightness is exploit probability; a package the posture run never measured stays grey and says <em>not covered by a posture scan yet</em>, because claiming “0 CVE” for something never analysed would be the one plainly false thing this panel could say.</span><span lang="it"><strong>Rischio ereditato</strong> — ogni pacchetto viene poi cercato nell'indice di rischio costruito dall'ultima run di postura. Il colore è la severità, la dimensione il numero di CVE note, la luminosità la probabilità di sfruttamento; un pacchetto che la postura non ha mai misurato resta grigio e dichiara <em>non ancora coperto da una scansione di postura</em>, perché dire «0 CVE» di qualcosa mai analizzato sarebbe l'unica affermazione davvero falsa che questo pannello potrebbe fare.</span></li>
           <li><span lang="en"><strong>Package names versus product names</strong> — the linkage returns distribution package names (<code>libssl3t64</code> on Ubuntu 24.04, <code>libssl1.1</code> on 20.04, <code>zlib1g</code> on both), while the posture run reasons in product names (<code>openssl</code>, <code>zlib</code>). The panel bridges the two and, when it does, the hover readout states it: <em>measured as openssl</em>. The label always stays the package actually installed.</span><span lang="it"><strong>Nomi di pacchetto e nomi di prodotto</strong> — il linkage restituisce nomi di pacchetto della distribuzione (<code>libssl3t64</code> su Ubuntu 24.04, <code>libssl1.1</code> su 20.04, <code>zlib1g</code> su entrambe), mentre la run di postura ragiona per nome di prodotto (<code>openssl</code>, <code>zlib</code>). Il pannello fa da ponte fra i due e, quando lo fa, il riquadro di lettura lo dichiara: <em>misurato come openssl</em>. L'etichetta resta sempre il pacchetto realmente installato.</span></li>
@@ -415,10 +471,11 @@
               <tr><th><span lang="en">State</span><span lang="it">Stato</span></th><th><span lang="en">What you see</span><span lang="it">Cosa vedi</span></th></tr>
             </thead>
             <tbody>
-              <tr><td><span lang="en"><strong>Idle</strong> (no scan yet)</span><span lang="it"><strong>Inattivo</strong> (nessuna scansione)</span></td><td><span lang="en">A rotating demonstration: the graph switches product every three seconds, marked with a <span class="badge b-acc">LIVE DEMO</span> badge and a <em>sample</em> tag in the legend. Nothing here reflects your fleet.</span><span lang="it">Una dimostrazione a rotazione: il grafo cambia prodotto ogni tre secondi, contrassegnato dal badge <span class="badge b-acc">LIVE DEMO</span> e dall'etichetta <em>sample</em> in legenda. Nulla qui riflette il tuo parco macchine.</span></td></tr>
+              <tr><td><span lang="en"><strong>Idle</strong> (no scan yet)</span><span lang="it"><strong>Inattivo</strong> (nessuna scansione)</span></td><td><span lang="en">A rotating demonstration: the graph switches product every three seconds, marked with a <span class="badge b-acc">LIVE DEMO</span> badge and a <em>sample</em> tag in the legend. It has the same shape as a real result — sample hosts as squares (<em>host-a</em>, <em>host-b</em>…), sample libraries as circles — but nothing here reflects your fleet. If you have a completed scan, the map shows that instead.</span><span lang="it">Una dimostrazione a rotazione: il grafo cambia prodotto ogni tre secondi, contrassegnato dal badge <span class="badge b-acc">LIVE DEMO</span> e dall'etichetta <em>sample</em> in legenda. Ha la stessa forma di un risultato vero — host di esempio come quadrati (<em>host-a</em>, <em>host-b</em>…), librerie di esempio come cerchi — ma nulla qui riflette il tuo parco macchine. Se hai una scansione completata, la mappa mostra quella.</span></td></tr>
               <tr><td><span lang="en"><strong>Scanning</strong></span><span lang="it"><strong>In scansione</strong></span></td><td><span lang="en">A graph-shaped loader: central node with a spinner, rotating rings, pulsing placeholder nodes and a shimmering skeleton legend.</span><span lang="it">Un loader a forma di grafo: nodo centrale con spinner, anelli rotanti, nodi segnaposto pulsanti e legenda scheletro con effetto shimmer.</span></td></tr>
-              <tr><td><span lang="en"><strong>Complete</strong></span><span lang="it"><strong>Completato</strong></span></td><td><span lang="en">The two orbits of the detected product, the <em>worst first</em> list beside them, and a readout giving the linked package count, the inherited CVE total and how many of those packages are in CISA KEV. Hovering a body — on the canvas or in the list — replaces the readout with that package's own figures.</span><span lang="it">Le due orbite del prodotto rilevato, la lista <em>worst first</em> a fianco e un riquadro di lettura con il numero di pacchetti collegati, il totale di CVE ereditate e quanti di quei pacchetti sono in CISA KEV. Passando sopra un corpo — sul canvas o nella lista — il riquadro mostra le cifre di quel singolo pacchetto.</span></td></tr>
-              <tr><td><span lang="en"><strong>No dependencies</strong></span><span lang="it"><strong>Nessuna dipendenza</strong></span></td><td><span lang="en">Only the central body, plus an explanation that distinguishes the three reasons rather than lumping them together: the product was <em>not found on any of the N scanned assets</em>; it was <em>found on N asset(s), none of them an authenticated Linux host</em>; or simply <em>no runtime linkage measured yet</em>. Banner-only, simulated, Windows or unreachable assets cannot resolve dependencies — a limitation, not a bug.</span><span lang="it">Solo il corpo centrale, più una spiegazione che distingue le tre ragioni invece di confonderle: il prodotto <em>non è stato trovato su nessuno degli N asset scansionati</em>; è stato <em>trovato su N asset, nessuno dei quali un host Linux autenticato</em>; oppure semplicemente <em>nessun linkage runtime ancora misurato</em>. Asset con solo banner, simulati, Windows o irraggiungibili non possono risolvere dipendenze — è un limite, non un difetto.</span></td></tr>
+              <tr><td><span lang="en"><strong>Complete</strong></span><span lang="it"><strong>Completato</strong></span></td><td><span lang="en">The hosts where the product was found (squares) and, when an authenticated Linux host provided them, the libraries it links (circles); beside them the hosts and the libraries, each worst first, and a readout with the hosts found, the linked libraries, the inherited CVE total and how many libraries are in CISA KEV. Hovering a host or a library — on the canvas or in the list — replaces the readout with its own figures.</span><span lang="it">Gli host dove il prodotto è stato trovato (quadrati) e, quando un host Linux autenticato le ha fornite, le librerie che collega (cerchi); accanto, host e librerie ordinati dal peggiore, e un riquadro di lettura con gli host trovati, le librerie collegate, il totale di CVE ereditate e quante librerie sono in CISA KEV. Passando sopra un host o una libreria — sul canvas o nella lista — il riquadro mostra le sue cifre.</span></td></tr>
+              <tr><td><span lang="en"><strong>Found, no libraries</strong></span><span lang="it"><strong>Trovato, nessuna libreria</strong></span></td><td><span lang="en">The squares of the hosts where it was found, and in the list a note that libraries are read over SSH on authenticated Linux hosts where the product is installed. Banner-only, simulated, Windows or unreachable hosts cannot provide them — a limit of the evidence, not a bug.</span><span lang="it">I quadrati degli host dove è stato trovato, e nella lista una nota: le librerie si leggono via SSH sugli host Linux autenticati dove il prodotto è installato. Host verificati solo dal banner, simulati, Windows o irraggiungibili non possono fornirle — è un limite delle prove, non un difetto.</span></td></tr>
+              <tr><td><span lang="en"><strong>Not found</strong></span><span lang="it"><strong>Non trovato</strong></span></td><td><span lang="en">Only the central body and <em>“{product} was not found on any of the N host(s) that answered”</em>. N counts the hosts that answered: on the ones that could not be checked the product is unknown, and the scan result above lists them.</span><span lang="it">Solo il corpo centrale e <em>«{prodotto} non è stato trovato su nessuno degli N host che hanno risposto»</em>. N conta gli host che hanno risposto: su quelli non verificati il prodotto è sconosciuto, e il risultato della scansione qui sopra li elenca.</span></td></tr>
             </tbody>
           </table>
         </div>

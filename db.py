@@ -564,15 +564,15 @@ def verify_audit_chain() -> Optional[dict]:
                            "finals_broken": finals_broken}, rows=rows)
 
 
-def persist_result(scan_id: Optional[int], rd: dict) -> None:
-    """
-    Inserisce una riga 'scan_results' (esito per singolo asset).
-    No-op se scan_id e' None o se la persistenza non e' disponibile.
-    """
-    client = _get_client()
-    if client is None:
-        return
-    row = {
+# Colonne aggiunte a scan_results per ripristinare l'ultima scansione in
+# dashboard. Un DB che non ha ancora rilanciato lo schema non le conosce:
+# l'insert si ripete senza, invece di perdere l'esito dell'host.
+_RESULT_RESTORE_FIELDS = ("checked", "dependencies", "dep_edges")
+
+
+def _result_row(scan_id: Optional[int], rd: dict) -> dict:
+    """Riga 'scan_results' da un esito di scansione (funzione pura)."""
+    return {
         "scan_id": scan_id,
         "ip": rd.get("ip"),
         "auth_required": rd.get("auth_required"),
@@ -588,11 +588,66 @@ def persist_result(scan_id: Optional[int], rd: dict) -> None:
         "match_basis": rd.get("match_basis"),
         "os_type": rd.get("os_type"),
         "os_major_version": rd.get("os_major_version"),
+        # False = host non verificato (connessione fallita, nessun banner).
+        "checked": rd.get("checked"),
+        # Librerie collegate lette via SSH e archi reali fra loro: senza, la
+        # mappa del prodotto ripristinata perderebbe i cerchi.
+        "dependencies": rd.get("dependencies") or [],
+        "dep_edges": rd.get("dep_edges") or [],
     }
+
+
+def persist_result(scan_id: Optional[int], rd: dict) -> None:
+    """
+    Inserisce una riga 'scan_results' (esito per singolo asset).
+    No-op se scan_id e' None o se la persistenza non e' disponibile.
+    """
+    client = _get_client()
+    if client is None:
+        return
+    row = _result_row(scan_id, rd)
     try:
         client.table("scan_results").insert(row).execute()
+        return
+    except Exception as exc:
+        first_error = exc
+    legacy = {k: v for k, v in row.items() if k not in _RESULT_RESTORE_FIELDS}
+    try:
+        client.table("scan_results").insert(legacy).execute()
+        logger.warning("scan_results senza le colonne di ripristino (rilanciare "
+                       "supabase/setup.sh): %s", first_error)
     except Exception as exc:
         logger.warning("persist_result fallita (ip=%s): %s", rd.get("ip"), exc)
+
+
+def fetch_last_scan(actor_id: int) -> Optional[dict]:
+    """
+    Ultima scansione COMPLETATA dell'utente, con gli esiti per host.
+
+    Completata = sigillata (final_ts): una scansione interrotta a meta' (pagina
+    chiusa durante lo stream) ha solo una parte degli host e non va ripristinata
+    come se fosse l'esito. {} se non ce n'e' nessuna, None se il DB non risponde.
+    """
+    client = _get_client()
+    if client is None:
+        return None
+    try:
+        resp = (client.table("scans")
+                .select("id,created_at,final_ts,description,product,matched_alias,"
+                        "source,affected_version,affected_source,actor_name")
+                .eq("actor_id", actor_id)
+                .not_.is_("final_ts", "null")
+                .order("id", desc=True).limit(1).execute())
+        if not resp.data:
+            return {}
+        scan = resp.data[0]
+        res = (client.table("scan_results").select("*")
+               .eq("scan_id", scan["id"]).order("id").execute())
+        scan["results"] = res.data or []
+        return scan
+    except Exception as exc:
+        logger.warning("fetch_last_scan fallita: %s", exc)
+        return None
 
 
 def fetch_audit(limit: int = 2000, date_from: Optional[str] = None,

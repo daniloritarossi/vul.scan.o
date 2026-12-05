@@ -105,6 +105,11 @@ class ScanResult:
     dependencies: List[str] = field(default_factory=list)
     # Archi inter-dipendenza reali [pkgA, pkgB]: pkgA linka direttamente pkgB.
     dep_edges: List[List[str]] = field(default_factory=list)
+    # True se la verifica e' avvenuta davvero: l'host ha risposto (banner su
+    # una porta del prodotto, o sessione SSH riuscita). False = non verificato
+    # (connessione rifiutata, nome che non risolve, nessun banner): "prodotto
+    # non trovato" in quel caso non e' un'assenza, e' un'informazione mancante.
+    checked: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -117,6 +122,7 @@ class ScanResult:
             "vuln_match": self.vuln_match,
             "dependencies": self.dependencies,
             "dep_edges": self.dep_edges,
+            "checked": self.checked,
         }
 
 
@@ -235,11 +241,7 @@ def _compare_versions(found: str, target: str) -> bool:
     (euristica "potenzialmente vulnerabile fino alla versione indicata").
     In caso di parsing fallito ritorna True (prudenziale -> INCERTO a monte).
     """
-    def norm(v: str):
-        nums = re.findall(r"\d+", v)
-        return tuple(int(n) for n in nums[:3]) if nums else None
-
-    a, b = norm(found), norm(target)
+    a, b = _norm_version(found), _norm_version(target)
     if not a or not b:
         return True
     # pad a stessa lunghezza
@@ -249,10 +251,25 @@ def _compare_versions(found: str, target: str) -> bool:
     return a <= b
 
 
+_VERSION_CORE_RE = re.compile(r"\d+(?:\.\d+)*")
+
+
 def _norm_version(v: str):
-    """Versione -> tupla di al piu' 3 interi (None se non parsabile)."""
-    nums = re.findall(r"\d+", v or "")
-    return tuple(int(n) for n in nums[:3]) if nums else None
+    """
+    Versione -> tupla di al piu' 3 interi (None se non parsabile).
+
+    Conta solo la parte numerica iniziale. Prima si prendevano TUTTE le cifre:
+    '9.6p1' (la 9.6 di OpenSSH portable) diventava 9.6.1, cioe' "piu' nuova
+    della 9.6", e l'host risultava non vulnerabile a una falla della 9.6; una
+    versione Debian come '1:8.2p1-4ubuntu0.13' diventava (1, 8, 2), con l'epoch
+    al posto della versione. Epoch ('1:') e revisione ('-4ubuntu…') non sono
+    la versione del prodotto.
+    """
+    s = re.sub(r"^\s*\d+:", "", v or "")
+    m = _VERSION_CORE_RE.search(s)
+    if not m:
+        return None
+    return tuple(int(n) for n in m.group(0).split(".")[:3])
 
 
 def version_affected(detected: Optional[str], expr: str):
@@ -318,11 +335,13 @@ def _scan_noauth(asset: Asset, target: TargetInfo, deep: bool = False) -> ScanRe
     evidence = ""
     found = False
     version = None
+    answered = False            # almeno una porta ha restituito un banner
 
     for port in ports:
         banner = _grab_banner(asset.ip, port)
         if not banner:
             continue
+        answered = True
         evidence = f":{port} {banner}"
         if _product_in_text(target.product, banner):
             found = True
@@ -340,6 +359,7 @@ def _scan_noauth(asset: Asset, target: TargetInfo, deep: bool = False) -> ScanRe
         v, ev = _deep_python_probe(asset.ip)
         if v:
             found = True
+            answered = True
             version = v
             evidence = (f"{evidence} | DEEP {ev}").strip(" |")
 
@@ -354,6 +374,7 @@ def _scan_noauth(asset: Asset, target: TargetInfo, deep: bool = False) -> ScanRe
         detected_version=version,
         raw_evidence=evidence,
         vuln_match=_match_vuln(target, found, version),
+        checked=answered,
     )
 
 
@@ -644,6 +665,7 @@ def _scan_auth_real(asset: Asset, target: TargetInfo) -> ScanResult:
             ip=asset.ip, auth_required=True, method=method,
             product_found=False, detected_version=None,
             raw_evidence=f"SSH errore: {exc}", vuln_match="INCERTO",
+            checked=False,
         )
     finally:
         client.close()

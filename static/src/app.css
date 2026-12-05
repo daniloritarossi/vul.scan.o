@@ -627,6 +627,90 @@ html:not(.dark) .bg-\[\#12121c\] .bg-slate-800\/60 { background-color: rgba(15, 
 html:not(.dark) .bg-\[\#12121c\] .hover\:bg-slate-700:hover { background-color: rgba(15, 23, 42, 0.1) !important; }
 html:not(.dark) .bg-\[\#12121c\] .hover\:text-slate-200:hover { color: #16202b !important; }
 
+/* ── Scan console messages, both themes ───────────────────────────────────
+      The console paints its messages with tints chosen for a DARK terminal:
+      rose-200 for a vulnerable host, amber-200 for an uncertain one, white for
+      host names. Each theme broke them a different way:
+        - dark: rose/amber/cyan/indigo-200..300 and white are routed through the
+          colour variables, and the .dark palette darkens them (rose-200 becomes
+          107 32 48): dark red on the dark terminal, unreadable;
+        - light: the console turns white (rules above) while the tints stay pale:
+          pink and pale yellow on white, unreadable.
+      Dark: give the console back the light palette it was designed with.
+      Light: map every message tint to a dark, saturated tone (WCAG AA ≥ 4.5). */
+html.dark #console {
+  --c-white: 255 255 255;
+  --c-slate-50: 247 250 254;
+  --c-slate-100: 233 238 245;
+  --c-slate-200: 220 228 238;
+  --c-slate-300: 200 211 224;
+  --c-cyan-50: 234 242 254;
+  --c-cyan-100: 214 229 251;
+  --c-cyan-200: 189 214 248;
+  --c-cyan-300: 147 187 243;
+  --c-cyan-600: 2 119 249;
+  --c-cyan-700: 21 108 203;
+  --c-cyan-800: 12 86 165;
+  --c-emerald-50: 236 253 245;
+  --c-emerald-100: 209 250 229;
+  --c-emerald-200: 167 243 208;
+  --c-emerald-600: 5 150 105;
+  --c-emerald-700: 4 120 87;
+  --c-rose-50: 255 241 242;
+  --c-rose-100: 255 228 230;
+  --c-rose-200: 254 205 211;
+  --c-rose-300: 253 164 175;
+  --c-rose-600: 225 29 72;
+  --c-rose-700: 190 18 60;
+  --c-red-50: 254 242 242;
+  --c-red-200: 254 202 202;
+  --c-red-700: 185 28 28;
+  --c-amber-50: 255 251 235;
+  --c-amber-200: 253 230 138;
+  --c-amber-700: 180 83 9;
+  --c-orange-50: 255 247 237;
+  --c-orange-200: 254 215 170;
+  --c-orange-700: 194 65 12;
+  --c-blue-50: 239 246 255;
+  --c-blue-100: 219 234 254;
+  --c-blue-200: 191 219 254;
+  --c-blue-600: 37 99 235;
+  --c-blue-700: 29 78 216;
+  --c-indigo-50: 238 242 255;
+  --c-indigo-100: 224 231 255;
+  --c-indigo-200: 199 210 254;
+  --c-indigo-300: 165 180 252;
+  --c-indigo-600: 79 70 229;
+  --c-indigo-700: 67 56 202;
+  --c-indigo-800: 55 48 163;
+  --c-purple-50: 250 245 255;
+  --c-purple-200: 233 213 255;
+  --c-purple-700: 126 34 206;
+  --c-yellow-50: 254 252 232;
+  --c-yellow-200: 254 240 138;
+  --c-yellow-700: 161 98 7;
+}
+html:not(.dark) #console .text-white { color: #0f172a !important; }
+html:not(.dark) #console .bg-white\/10 { background-color: rgba(15, 23, 42, 0.06) !important; }
+html:not(.dark) #console .text-slate-200 { color: #1e293b !important; }
+html:not(.dark) #console .text-rose-200,
+html:not(.dark) #console .text-rose-300 { color: #9f1239 !important; }
+html:not(.dark) #console .text-rose-400,
+html:not(.dark) #console .text-rose-500 { color: #be123c !important; }
+html:not(.dark) #console .text-amber-200,
+html:not(.dark) #console .text-amber-300,
+html:not(.dark) #console .text-amber-300\/80 { color: #92400e !important; }
+html:not(.dark) #console .text-amber-400 { color: #a14a06 !important; }
+html:not(.dark) #console .text-cyan-200,
+html:not(.dark) #console .text-cyan-300,
+html:not(.dark) #console .text-cyan-400 { color: #0e6a80 !important; }
+html:not(.dark) #console .text-indigo-200,
+html:not(.dark) #console .text-indigo-300 { color: #3730a3 !important; }
+html:not(.dark) #console .text-violet-200,
+html:not(.dark) #console .text-violet-300,
+html:not(.dark) #console .text-violet-400 { color: #5b21b6 !important; }
+html:not(.dark) #console .text-emerald-300 { color: #047857 !important; }
+
 /* ── Numeral bloom, light variant. Same currentColor trick as dark, but a
       single tighter pass: on a light ground the halo saturates much faster.
 

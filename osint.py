@@ -78,7 +78,9 @@ PRODUCT_DEPENDENCIES = {
 }
 
 # Versione: numeri tipo 3.10, 8.4, 1.1.1k, 2.4.49 ...
-_VERSION_RE = re.compile(r"\b(\d+(?:\.\d+){1,3}[a-z]?)\b")
+# Suffisso opzionale: una lettera ('1.1.1w') o una lettera con numero ('8.2p1'
+# di OpenSSH). Senza il numero, "OpenSSH 8.2p1" perdeva la versione.
+_VERSION_RE = re.compile(r"\b(\d+(?:\.\d+){1,3}(?:[a-z]\d*)?)\b")
 
 
 @dataclass

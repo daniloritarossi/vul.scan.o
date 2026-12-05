@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <!-- Self-hosted fonts (Inter, JetBrains Mono, Material Symbols) -->
   <link href="/static/vendor/fonts/fonts.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/vendor/tailwind.css?v=59" />
+  <link rel="stylesheet" href="/static/vendor/tailwind.css?v=60" />
   <!-- XLSX export (SheetJS) + shared table/export helpers -->
   <script src="/static/vendor/xlsx.full.min.js"></script>
   <script src="/static/tableutils.js"></script>
@@ -106,7 +106,7 @@
       display: grid; grid-template-columns: minmax(0, 1fr) 244px; gap: 1.5rem;
     }
     @media (max-width: 1023px) { .orbit-grid { grid-template-columns: 1fr; } }
-    .orbit-stage { height: 250px; }
+    .orbit-stage { height: 300px; }
     .orbit-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
     .orbit-empty {
       position: absolute; left: 50%; top: 60%; transform: translateX(-50%);
@@ -133,7 +133,7 @@
     .orbit-read .ln b { font-weight: 600; font-variant-numeric: tabular-nums; }
     .orbit-badge { position: absolute; top: 0; right: 0; }
 
-    #graph-legend { max-height: 258px; overflow-y: auto; scrollbar-width: thin; }
+    #graph-legend { max-height: 308px; overflow-y: auto; scrollbar-width: thin; }
     .orbit-list { display: flex; flex-direction: column; gap: 1px; }
     .orbit-lh { font-size: 8.5px; letter-spacing: .2em; padding: 0 6px 7px;
       border-bottom: 1px solid rgba(148, 163, 184, .25); }
@@ -152,7 +152,7 @@
       min-height: max(884px, 100dvh);
     }
   </style>
-  <script src="/static/i18n.js?v=63"></script>
+  <script src="/static/i18n.js?v=65"></script>
 </head>
 
 <body
@@ -579,18 +579,24 @@
             </div>
           </div>
         </div>
+        <!-- Esito della scansione: quanti host hanno il prodotto, quali sono
+             vulnerabili, quali non si sono potuti verificare. Prima stava solo
+             nelle righe della console, che scorre fino all'ultimo host: se
+             l'ultimo era "non trovato", sembrava che non fosse stato trovato
+             niente. Lo riempie renderScanSummary(). -->
+        <section id="scanSummary" class="hidden neural-panel rounded-2xl p-6" aria-live="polite"></section>
         <!-- Network + Asset Auth affiancati in due colonne -->
         <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
           <!-- Colonna A: Detected Products Network -->
           <div class="lg:col-span-2 neural-panel p-6 rounded-2xl relative overflow-hidden group transition-all">
             <h2 class="font-label-caps text-label-caps text-slate-500 mb-6 flex items-center gap-1.5">
-              <span data-i18n="dash.network_title">DETECTED PRODUCTS NETWORK</span>
+              <span data-i18n="dash.network_title">PRODUCT MAP · HOSTS &amp; LINKED LIBRARIES</span>
               <span class="tip-wrap relative inline-flex items-center focus-visible:outline-none" tabindex="0" role="button" aria-label="Info">
                 <span
                   class="material-symbols-outlined text-[16px] text-slate-500 hover:text-cyan-600">info</span>
                 <span
                   class="tip-pop pointer-events-none absolute top-full left-0 mt-2 w-96 max-w-[90vw] p-3 rounded-lg bg-slate-900 text-slate-100 text-[11px] leading-relaxed font-body-md normal-case tracking-normal opacity-0 transition-opacity duration-200 z-50 shadow-xl"
-                  data-i18n="dash.network_tooltip">How the dependency graph is computed.</span>
+                  data-i18n="dash.network_tooltip">What this map shows.</span>
               </span>
             </h2>
             <!-- DEPENDENCY ORBIT — linkage depth is distance from the product,
@@ -603,7 +609,7 @@
               </div>
               <div id="graph-legend" class="w-full transition-opacity duration-500 ease-in-out">
                 <div class="flex items-center justify-center h-full min-h-[12rem] text-slate-500 font-code-sm text-code-sm text-center px-4"
-                  data-i18n="dash.network_hint">Run a scan to map the product dependency graph.</div>
+                  data-i18n="dash.network_hint">Run a scan to see where the product runs and which libraries it links.</div>
               </div>
             </div>
           </div>
@@ -963,22 +969,45 @@
         if (!parentOf[b] && b !== a) parentOf[b] = a;
       });
 
-      const nodes = deps.map((pkg, i) => {
+      const depNodes = deps.map((pkg, i) => {
         // La demo mostra la FORMA del linkage: attaccarle i conteggi reali di
         // openssl o zlib presi dall'inventario farebbe leggere come misura di
         // questa istanza un grafo che e' inventato.
         const st = t.demo ? { known: false, cve: null, kev: false, epss: 0, assets: 0, sev: '' }
                           : orbitStat(pkg);
-        return { pkg, via: parentOf[pkg] || null, st, colour: orbitColor(st, P) };
+        return { kind: 'lib', pkg, label: pkg, via: parentOf[pkg] || null, st, colour: orbitColor(st, P) };
       });
-      const inner = nodes.filter((n) => !n.via);
-      const outer = nodes.filter((n) => n.via);
-      inner.forEach((n, i) => { n.ring = 0; n.phase = (i / Math.max(inner.length, 1)) * 6.283; n.spd = 0.000042; });
-      outer.forEach((n, i) => { n.ring = 1; n.phase = (i / Math.max(outer.length, 1)) * 6.283 + .5; n.spd = -0.00003; });
-      const maxCve = Math.max(1, ...nodes.map((n) => n.st.cve || 0));
+      // Host dove la scansione ha trovato il prodotto: arrivano da OGNI tipo di
+      // verifica (banner compreso). Prima il pannello disegnava solo le librerie,
+      // che si leggono soltanto via SSH: con host verificati dal banner restava
+      // un cerchio vuoto anche quando il prodotto era stato trovato.
+      const hostsFound = (t.hosts || []).filter((h) => h.found).sort(byHostSeverity);
+      const hostNodes = hostsFound.slice(0, 24).map((h) => ({
+        kind: 'host', pkg: h.ip, label: h.ip, via: null, host: h,
+        st: { known: h.cve !== null, cve: h.cve || 0, kev: false, epss: 0, assets: 1, sev: '' },
+        colour: hostColour(h, P),
+      }));
+      const nodes = hostNodes.concat(depNodes);
+      const inner = depNodes.filter((n) => !n.via);
+      const outer = depNodes.filter((n) => n.via);
+      // Anelli dall'interno: host, librerie collegate direttamente, librerie
+      // tirate dentro da un'altra libreria. Solo quelli presenti.
+      const ringKinds = [];
+      if (hostNodes.length) ringKinds.push('host');
+      if (inner.length) ringKinds.push('direct');
+      if (outer.length) ringKinds.push('via');
+      const ringOf = (k) => Math.max(0, ringKinds.indexOf(k));
+      hostNodes.forEach((n, i) => { n.ring = ringOf('host'); n.phase = (i / Math.max(hostNodes.length, 1)) * 6.283 + .3; n.spd = 0.00003; });
+      inner.forEach((n, i) => { n.ring = ringOf('direct'); n.phase = (i / Math.max(inner.length, 1)) * 6.283; n.spd = 0.000042; });
+      outer.forEach((n, i) => { n.ring = ringOf('via'); n.phase = (i / Math.max(outer.length, 1)) * 6.283 + .5; n.spd = -0.00003; });
+      const maxCve = Math.max(1, ...depNodes.map((n) => n.st.cve || 0));
+      // Nomi sempre a schermo solo per pochi: con host E librerie insieme le
+      // etichette si sovrapponevano. Gli altri si leggono passandoci sopra.
+      const libLabels = hostNodes.length ? 3 : (depNodes.length <= 4 ? depNodes.length : 3);
       const labelled = new Set(
-        nodes.slice().sort((a, b) => (b.st.cve || 0) - (a.st.cve || 0))
-             .slice(0, nodes.length <= 4 ? nodes.length : 3).map((n) => n.pkg));
+        depNodes.slice().sort((a, b) => (b.st.cve || 0) - (a.st.cve || 0))
+             .slice(0, libLabels).map((n) => n.pkg)
+          .concat(hostNodes.slice(0, depNodes.length ? 3 : 6).map((n) => n.pkg)));
 
       // ── stage ──
       const cv = document.createElement('canvas');
@@ -988,38 +1017,48 @@
       // Un grafo senza dipendenze e' un esito frequente e legittimo (prodotto
       // Windows, host non autenticati, prodotto assente): senza una riga che lo
       // dica, il pannello sembra semplicemente rotto.
-      if (!deps.length) {
+      if (!nodes.length) {
         const why = document.createElement('div');
         why.className = 'orbit-empty';
         why.style.color = P.labelDim;
-        const p0 = t.product;
+        const p0 = t.product;   // escapato dove entra nell'HTML
+        // Si contano gli host che hanno RISPOSTO: su quelli non verificati il
+        // prodotto non e' "assente", semplicemente non si sa.
+        const answered = (t.hosts || []).filter((h) => h.checked).length;
         why.innerHTML = !t.demo && t.found_on === 0 && t.scanned
-          ? i18n.t('dash.orbit_empty_notfound', { p: p0, n: t.scanned })
+          ? i18n.t('dash.orbit_empty_notfound', { p: escHtml(p0), n: t.hosts ? answered : t.scanned })
           : (!t.demo && t.found_on
-              ? i18n.t('dash.orbit_empty_nolinux', { p: p0, n: t.found_on })
-              : i18n.t('dash.orbit_empty_generic', { p: p0 }));
+              ? i18n.t('dash.orbit_empty_nolinux', { p: escHtml(p0), n: t.found_on })
+              : i18n.t('dash.orbit_empty_generic', { p: escHtml(p0) }));
         graphCanvas.appendChild(why);
       }
 
       const head = document.createElement('div');
       head.className = 'orbit-head';
       head.style.color = P.labelDim;
-      head.innerHTML = `${i18n.t('dash.orbit_product')} <b style="color:${P.coreEdge}">${t.product}</b>` +
-        (t.version ? ` <span style="color:${P.labelDim}">${t.version}</span>` : '');
+      head.innerHTML = `${i18n.t('dash.orbit_product')} <b style="color:${P.coreEdge}">${escHtml(t.product)}</b>` +
+        (t.version ? ` <span style="color:${P.labelDim}">${escHtml(t.version)}</span>` : '') +
+        (t.scanned_at ? ` <span style="color:${P.labelDim}">· ${escHtml(fmtScanDate(t.scanned_at))}</span>` : '');
       graphCanvas.appendChild(head);
 
+      const keyLines = [];
+      if (hostNodes.length) keyLines.push(i18n.t('dash.orbit_key_hosts'));
       if (deps.length) {
+        keyLines.push(i18n.t('dash.orbit_inner'));
+        if (outer.length) keyLines.push(i18n.t('dash.orbit_outer'));
+        keyLines.push(i18n.t('dash.orbit_light'));
+      }
+      if (keyLines.length) {
         const key = document.createElement('div');
         key.className = 'orbit-key';
         key.style.color = P.labelDim;
-        key.innerHTML =
-          `${i18n.t('dash.orbit_inner')}<br>${i18n.t('dash.orbit_outer')}<br>${i18n.t('dash.orbit_light')}`;
+        key.innerHTML = keyLines.join('<br>');
         graphCanvas.appendChild(key);
       }
 
       const read = document.createElement('div');
       read.className = 'orbit-read';
-      if (deps.length) graphCanvas.appendChild(read);
+      if (nodes.length) graphCanvas.appendChild(read);
 
       if (t.demo) {
         const badge = document.createElement('div');
@@ -1028,7 +1067,7 @@
         graphCanvas.appendChild(badge);
       }
 
-      let hover = null, frozen = 0, W = 0, H = 0, cx = 0, cy = 0, R0 = 0, R1 = 0;
+      let hover = null, frozen = 0, W = 0, H = 0, cx = 0, cy = 0, ringR = [];
       const DPR = Math.min(devicePixelRatio || 1, 2);
 
       function resize() {
@@ -1036,19 +1075,31 @@
         cv.width = W * DPR; cv.height = H * DPR;
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         cx = W * 0.42; cy = H * 0.44;
-        R0 = Math.min(W * 0.34, H * 0.32);
-        R1 = R0 * (outer.length ? 1.55 : 1);
+        // Stesse proporzioni di prima con 1 o 2 anelli; con 3 (host + librerie
+        // dirette + tirate dentro) l'anello esterno resta dove stava prima.
+        const Rmax = Math.min(W * 0.34, H * 0.32) * 1.55;
+        const fr = ringKinds.length >= 3 ? [0.5, 0.75, 1] : ringKinds.length === 2 ? [0.645, 1] : [0.645];
+        ringR = fr.map((f) => Rmax * f);
       }
       const posOf = (n, now) => {
         const a = n.phase + (reduce ? 0 : now * n.spd);
-        const R = n.ring ? R1 : R0;
+        const R = ringR[n.ring] || ringR[0];
         return { x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R * 0.62 };
       };
       const bodyR = (n) => 4.5 + ((n.st.cve || 0) / maxCve) * 7.5;
 
       function paintReadout() {
         const st = hover ? hover.st : null;
-        if (hover) {
+        if (hover && hover.kind === 'host') {
+          const h = hover.host;
+          read.innerHTML =
+            `<div class="k" style="color:${P.labelDim}">${i18n.t('dash.orbit_host')}</div>
+             <div class="v" style="color:${P.label}">${escHtml(h.ip)}</div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_host_version')}</span><b style="color:${P.label}">${escHtml(h.version || '—')}</b></div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_host_verdict')}</span><b style="color:${hover.colour}">${escHtml(i18n.t('vuln.' + h.verdict))}</b></div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_host_cve')}</span><b style="color:${P.label}">${h.cve === null ? '—' : h.cve}</b></div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_host_method')}</span><b style="color:${P.label}">${escHtml(h.method || '—')}</b></div>`;
+        } else if (hover) {
           const rel = hover.via
             ? i18n.t('dash.orbit_via', { p: escHtml(hover.via) })
             : i18n.t('dash.orbit_direct');
@@ -1062,13 +1113,14 @@
                 (st.as ? `<div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_measured_as')}</span><b style="color:${P.label}">${escHtml(st.as)}</b></div>` : '')
               : `<div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_unmeasured')}</span></div>`);
         } else {
-          const known = nodes.filter((n) => n.st.known);
+          const known = depNodes.filter((n) => n.st.known);
           const totalCve = known.reduce((s, n) => s + (n.st.cve || 0), 0);
           const kev = known.filter((n) => n.st.kev).length;
           read.innerHTML =
             `<div class="k" style="color:${P.labelDim}">${i18n.t('dash.orbit_hover')}</div>
              <div class="v" style="color:${P.labelDim}">${escHtml(t.product)}${t.version ? ' ' + escHtml(t.version) : ''}</div>
-             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_linked')}</span><b style="color:${P.label}">${nodes.length}</b></div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_found_on')}</span><b style="color:${P.label}">${hostsFound.length}</b></div>
+             <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_linked')}</span><b style="color:${P.label}">${depNodes.length}</b></div>
              <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_inherited')}</span><b style="color:${P.label}">${known.length ? totalCve : '—'}</b></div>
              <div class="ln" style="color:${P.labelDim}"><span>${i18n.t('dash.orbit_kev')}</span><b style="color:${kev ? P.crit : P.label}">${known.length ? kev : '—'}</b></div>`;
         }
@@ -1086,8 +1138,9 @@
         ctx.clearRect(0, 0, W, H);
 
         // orbite
-        [[R0, P.ring, false], [R1, P.ringOut, true]].forEach(([R, col, dash]) => {
-          if (!R || (dash && !outer.length)) return;
+        ringKinds.forEach((kind, i) => {
+          const R = ringR[i], dash = kind === 'via', col = dash ? P.ringOut : P.ring;
+          if (!R) return;
           ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.62, 0, 0, 6.283);
           ctx.strokeStyle = col; ctx.lineWidth = 1;
           ctx.setLineDash(dash ? [4, 4] : []); ctx.stroke(); ctx.setLineDash([]);
@@ -1125,6 +1178,21 @@
           const lit = !hover || hover === n || hover.pkg === n.via || n.pkg === hover.via;
           const glow = 0.3 + (n.st.epss || 0) * 0.7;
           ctx.globalAlpha = lit ? 1 : .25;
+          if (n.kind === 'host') {
+            // Host: quadrato, colore = esito. Si distingue a colpo d'occhio
+            // dalle librerie (cerchi, colore = CVE note).
+            const s = 6.5;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(p.x - s, p.y - s, 2 * s, 2 * s, 2.5);
+            else ctx.rect(p.x - s, p.y - s, 2 * s, 2 * s);
+            ctx.fillStyle = P.body; ctx.fill();
+            ctx.strokeStyle = n.colour; ctx.lineWidth = hover === n ? 2.4 : 1.8;
+            ctx.shadowBlur = lit ? 9 : 0; ctx.shadowColor = n.colour;
+            ctx.stroke(); ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+            if (hover === n || labelled.has(n.pkg)) pending.push({ n, p, r: s, lit });
+            return;
+          }
           if (n.st.kev && !reduce) {
             ctx.globalAlpha = (lit ? 1 : .25) * (.3 + .25 * Math.sin(now * 0.004));
             ctx.beginPath(); ctx.arc(p.x, p.y, r + 5.5, 0, 6.283);
@@ -1151,9 +1219,9 @@
           ctx.textAlign = right ? 'left' : 'right';
           const x = p.x + (right ? r + 6 : -r - 6);
           ctx.lineWidth = 3; ctx.strokeStyle = P.body;
-          ctx.strokeText(n.pkg, x, p.y);
+          ctx.strokeText(n.label || n.pkg, x, p.y);
           ctx.fillStyle = hover === n ? P.label : P.labelDim;
-          ctx.fillText(n.pkg, x, p.y);
+          ctx.fillText(n.label || n.pkg, x, p.y);
           ctx.globalAlpha = 1;
         });
 
@@ -1176,26 +1244,43 @@
       cv.addEventListener('click', () => { if (hover && !t.demo) openFindingsFor(hover.pkg); });
 
       // ── elenco: il pannello deve rispondere anche senza passare il mouse ──
-      const ranked = nodes.slice().sort((a, b) => {
+      const ranked = depNodes.slice().sort((a, b) => {
         if (a.st.kev !== b.st.kev) return a.st.kev ? -1 : 1;
         return (b.st.cve || 0) - (a.st.cve || 0) || (b.st.epss || 0) - (a.st.epss || 0);
       });
-      const shown = ranked.filter((n) => !n.st.known || n.st.cve > 0).slice(0, 6);
-      const restCount = nodes.length - shown.length;
+      const shown = ranked.filter((n) => !n.st.known || n.st.cve > 0).slice(0, hostNodes.length ? 3 : 6);
+      const restCount = depNodes.length - shown.length;
 
-      let html = `<div class="orbit-lh text-slate-500">${i18n.t('dash.orbit_worst')}</div>`;
-      html += shown.map((n) => `
-        <button type="button" class="orbit-row" data-pkg="${n.pkg}">
+      let html = '';
+      // Prima gli host dove e' stato trovato (dal peggiore), poi le librerie.
+      if (hostNodes.length) {
+        const hostShown = hostNodes.slice(0, deps.length ? 3 : 6);
+        html += `<div class="orbit-lh text-slate-500">${i18n.t('dash.legend_found_on', { n: hostsFound.length })}</div>`;
+        html += hostShown.map((n) => `
+        <button type="button" class="orbit-row" data-pkg="${escHtml(n.pkg)}">
+          <span class="dot" style="background:${n.colour};box-shadow:0 0 7px ${n.colour};border-radius:2px"></span>
+          <span class="nm text-slate-700 dark:text-slate-200">${escHtml(n.pkg)}<i class="text-slate-400">${escHtml(n.host.version || '')}</i></span>
+          <span class="n" style="color:${n.colour}">${n.host.cve === null ? '—' : n.host.cve}</span>
+        </button>`).join('');
+        if (hostsFound.length > hostShown.length) {
+          html += `<div class="orbit-more text-slate-400">${i18n.t('dash.legend_hosts_more', { n: hostsFound.length - hostShown.length })}</div>`;
+        }
+      }
+      const libHead = hostNodes.length ? ' mt-3' : '';
+      if (deps.length) {
+        html += `<div class="orbit-lh text-slate-500${libHead}">${i18n.t('dash.orbit_worst')}</div>`;
+        html += shown.map((n) => `
+        <button type="button" class="orbit-row" data-pkg="${escHtml(n.pkg)}">
           <span class="dot" style="background:${n.colour};box-shadow:0 0 7px ${n.colour}"></span>
-          <span class="nm text-slate-700 dark:text-slate-200">${n.pkg}${n.st.kev ? ' <span class="text-rose-500 text-[8px] tracking-wider border border-rose-300 dark:border-rose-800 rounded px-1 py-px">KEV</span>' : ''}<i class="text-slate-400">${n.via ? i18n.t('dash.orbit_via_short', { p: n.via }) : i18n.t('dash.orbit_direct_short')}</i></span>
+          <span class="nm text-slate-700 dark:text-slate-200">${escHtml(n.pkg)}${n.st.kev ? ' <span class="text-rose-500 text-[8px] tracking-wider border border-rose-300 dark:border-rose-800 rounded px-1 py-px">KEV</span>' : ''}<i class="text-slate-400">${n.via ? i18n.t('dash.orbit_via_short', { p: escHtml(n.via) }) : i18n.t('dash.orbit_direct_short')}</i></span>
           <span class="n" style="color:${n.st.known ? n.colour : P.mute}">${n.st.known ? n.st.cve : '—'}</span>
         </button>`).join('');
-      if (restCount > 0) {
-        html += `<div class="orbit-more text-slate-400">${i18n.t('dash.orbit_rest', { n: restCount })}</div>`;
-      }
-      if (!deps.length) {
-        html = `<div class="orbit-lh text-slate-500">${i18n.t('dash.orbit_worst')}</div>
-          <p class="font-code-sm text-[11px] text-slate-500 px-2 py-3 leading-relaxed">${i18n.t('dash.legend_no_deps')}</p>`;
+        if (restCount > 0) {
+          html += `<div class="orbit-more text-slate-400">${i18n.t('dash.orbit_rest', { n: restCount })}</div>`;
+        }
+      } else {
+        html += `<div class="orbit-lh text-slate-500${libHead}">${i18n.t('dash.legend_libs_none')}</div>
+          <p class="font-code-sm text-[11px] text-slate-500 px-2 py-2 leading-relaxed">${i18n.t('dash.legend_no_deps')}</p>`;
       }
       // provenienza: da dove viene questo grafo, e su quanti asset e' stato misurato
       if (!t.demo && deps.length) {
@@ -1242,7 +1327,15 @@
       // Sottoinsieme casuale di dipendenze (>=1) per far "cambiare" il grafo.
       const shuffled = base.deps.slice().sort(() => Math.random() - 0.5);
       const n = 1 + Math.floor(Math.random() * shuffled.length);
-      buildGraph({ product: base.product, version: randVersion(), deps: shuffled.slice(0, n), demo: true });
+      // Anche gli host (quadrati), come nella mappa vera: la demo mostra la
+      // forma del risultato, con nomi e versioni di esempio.
+      const verdicts = ['VULNERABILE', 'INCERTO', 'NON VULNERABILE'];
+      const hosts = ['host-a', 'host-b', 'host-c', 'host-d'].slice(0, 2 + Math.floor(Math.random() * 3))
+        .map((name) => ({
+          ip: name, found: true, checked: true, version: randVersion(), method: 'sample', cve: null,
+          verdict: verdicts[Math.floor(Math.random() * verdicts.length)],
+        }));
+      buildGraph({ product: base.product, version: randVersion(), deps: shuffled.slice(0, n), hosts, demo: true });
     }
     function startDemo() {
       stopDemo();
@@ -1870,6 +1963,56 @@
     let scanResults = [];
     // Righe complete per-asset dell'ultima scansione, per l'export XLSX.
     let scanRows = [];
+    // Esito per host dell'ultima scansione: alimenta il riepilogo e i nodi-host
+    // della mappa del prodotto.
+    let scanHosts = [];
+    let lastAdvisory = null;   // intervallo di versioni colpite dedotto dall'AI, se usato
+    let lastQuery = '';
+    let lastScanAt = null;     // data della scansione mostrata (ISO)
+    let lastScanId = null;     // id nel registro 'scans', per PULISCI
+    let scanUserId = null;     // utente a cui appartiene la scelta PULISCI
+    let scanStartedAt = null;  // avvio della scansione dal vivo
+
+    // Esito di un host (evento 'result' dal vivo o riga ripristinata da
+    // /api/scan/last) nella forma usata da riepilogo e mappa.
+    function hostFromResult(r) {
+      return {
+        ip: r.ip,
+        found: !!r.product_found,
+        version: r.detected_version || '',
+        verdict: r.vuln_match,
+        cve: (r.cve_count === null || r.cve_count === undefined) ? null : r.cve_count,
+        method: r.method || '',
+        // false = host non verificato (connessione fallita, nessun banner):
+        // "non trovato" li' e' un'informazione mancante, non un'assenza.
+        checked: r.checked !== false,
+        evidence: r.raw_evidence || '',
+      };
+    }
+    // Riga piatta per l'export XLSX (colonne analizzabili in Excel).
+    function rowFromResult(r, product) {
+      return {
+        ip: r.ip,
+        product: product || '',
+        product_found: r.product_found ? 'yes' : 'no',
+        vuln_match: r.vuln_match,
+        detected_version: r.detected_version || '',
+        method: r.method || '',
+        match_basis: r.match_basis || '',
+        affected_version: r.affected_version || '',
+        cve_count: (r.cve_count === null || r.cve_count === undefined) ? '' : r.cve_count,
+        cve_ids: (r.cve_ids || []).join(' '),
+        os_type: r.os_type || '',
+        os_major_version: r.os_major_version || '',
+        remediation: r.remediation || '',
+      };
+    }
+    function fmtScanDate(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return d.toLocaleString(i18n.lang === 'it' ? 'it-IT' : 'en-GB',
+        { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
 
     // VERIFIED ASSETS: contatore asset verificati. Parte da 0 a ogni scansione,
     // +1 per ogni asset man mano che arriva il suo risultato.
@@ -1922,6 +2065,167 @@
     function resetPipelineDetect() { resetPipeline(); }
 
     // --- Scan sequence -----------------------------------------------------
+    // --- Esito della scansione --------------------------------------------------
+    // Ordine "dal peggiore": vulnerabile, incerto, non colpito; poi piu' CVE.
+    // Dichiarazioni di funzione (hoisted): renderGraph le usa anche per la demo.
+    function verdictRank(v) {
+      return v === 'VULNERABILE' ? 0 : v === 'INCERTO' ? 1 : v === 'NON VULNERABILE' ? 2 : 3;
+    }
+    function byHostSeverity(a, b) {
+      return verdictRank(a.verdict) - verdictRank(b.verdict)
+        || (b.cve || 0) - (a.cve || 0) || String(a.ip).localeCompare(String(b.ip));
+    }
+    function hostColour(h, P) {
+      if (h.verdict === 'VULNERABILE') return P.crit;
+      if (h.verdict === 'INCERTO') return P.warn;
+      return P.ok;
+    }
+    function verdictBadge(v) {
+      return v === 'VULNERABILE' ? 'text-rose-700 bg-rose-50 border-rose-200'
+        : v === 'INCERTO' ? 'text-amber-700 bg-amber-50 border-amber-200'
+          : 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    }
+    function renderScanSummary() {
+      const box = $('scanSummary');
+      const tgt = lastTarget;
+      if (!box) return;
+      if (!tgt || !tgt.product) { box.classList.add('hidden'); return; }
+      const total = scanHosts.length;
+      const found = scanHosts.filter((h) => h.found).sort(byHostSeverity);
+      const vuln = found.filter((h) => h.verdict === 'VULNERABILE').length;
+      const unc = found.filter((h) => h.verdict === 'INCERTO').length;
+      const unchecked = scanHosts.filter((h) => !h.found && !h.checked);
+      const absent = scanHosts.filter((h) => !h.found && h.checked).length;
+      const p = escHtml(tgt.product) + (tgt.version ? ' ' + escHtml(tgt.version) : '');
+      const tile = (label, value, sub, cls) => `
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+          <div class="font-label-caps text-[10px] tracking-wider text-slate-500">${label}</div>
+          <div class="font-display-lg text-3xl ${cls}">${value}</div>
+          <div class="font-code-sm text-[11px] text-slate-500 mt-0.5">${sub}</div>
+        </div>`;
+      // Su che base un host risulta vulnerabile: va detto, perche' un intervallo
+      // dedotto dall'AI ("all") segna come vulnerabile ogni versione installata.
+      const basis = tgt.version ? i18n.t('sum.basis_query', { v: escHtml(tgt.version) })
+        : lastAdvisory ? i18n.t('sum.basis_ai', { e: escHtml(lastAdvisory) })
+          : i18n.t('sum.basis_none', { p: escHtml(tgt.product) });
+      const ROWS = 8;
+      const rows = found.slice(0, ROWS).map((h) => `
+            <tr class="border-t border-slate-100 dark:border-slate-800">
+              <td class="py-2 pr-4 font-code-sm text-code-sm text-slate-800">${escHtml(h.ip)}</td>
+              <td class="py-2 pr-4 font-code-sm text-code-sm text-slate-700">${escHtml(h.version || '—')}</td>
+              <td class="py-2 pr-4"><span class="px-2 py-0.5 rounded-full border font-label-caps text-[10px] ${verdictBadge(h.verdict)}">${escHtml(i18n.t('vuln.' + h.verdict))}</span></td>
+              <td class="py-2 pr-4 font-code-sm text-code-sm text-slate-700 text-right">${h.cve === null ? '—' : h.cve}</td>
+              <td class="py-2 font-code-sm text-[11px] text-slate-500">${escHtml(h.method)}</td>
+            </tr>`).join('');
+      const table = found.length ? `
+        <div class="overflow-x-auto mt-4">
+          <table class="w-full text-left">
+            <thead><tr class="font-label-caps text-[10px] tracking-wider text-slate-500">
+              <th class="pb-2 pr-4 font-normal">${i18n.t('sum.col_host')}</th>
+              <th class="pb-2 pr-4 font-normal">${i18n.t('sum.col_version')}</th>
+              <th class="pb-2 pr-4 font-normal">${i18n.t('sum.col_verdict')}</th>
+              <th class="pb-2 pr-4 font-normal text-right">${i18n.t('sum.col_cve')}</th>
+              <th class="pb-2 font-normal">${i18n.t('sum.col_method')}</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          ${found.length > ROWS ? `<p class="font-code-sm text-[11px] text-slate-500 mt-2">${i18n.t('sum.more', { n: found.length - ROWS })}</p>` : ''}
+        </div>`
+        : `<p class="font-code-sm text-code-sm text-slate-600 mt-4">${i18n.t('sum.none_found', { p })}</p>`;
+      const uncheckedLine = unchecked.length ? `
+        <p class="font-code-sm text-[11px] text-slate-500 mt-3 leading-relaxed">${i18n.t('sum.unchecked_list')}
+          ${unchecked.map((h) => `<span class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded border border-slate-200 dark:border-slate-700 cursor-help" title="${escHtml((h.evidence || '').slice(0, 160))}">${escHtml(h.ip)}</span>`).join('')}</p>` : '';
+      box.innerHTML = `
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-label-caps text-label-caps text-slate-500">${i18n.t('sum.title')} · <span class="text-cyan-600">${p}</span></h2>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-code-sm text-[11px] text-slate-500">${i18n.t('sum.query')}: “${escHtml(lastQuery)}”${lastScanAt ? ' · ' + i18n.t('sum.scanned_at', { d: escHtml(fmtScanDate(lastScanAt)) }) : ''}</span>
+            <button type="button" id="scanClear" title="${escHtml(i18n.t('sum.clear_hint'))}"
+              class="flex items-center gap-1 font-label-caps text-[10px] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-700 transition-colors">
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">close</span>${i18n.t('sum.clear')}</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+          ${tile(i18n.t('sum.found'), found.length, i18n.t('sum.of_total', { n: total }), 'text-slate-900')}
+          ${tile(i18n.t('sum.vulnerable'), vuln, unc ? i18n.t('sum.uncertain', { n: unc }) : '&nbsp;', vuln ? 'text-rose-600' : 'text-slate-900')}
+          ${tile(i18n.t('sum.absent'), absent, i18n.t('sum.absent_hint'), 'text-slate-900')}
+          ${tile(i18n.t('sum.unchecked'), unchecked.length, i18n.t('sum.unchecked_hint'), unchecked.length ? 'text-amber-600' : 'text-slate-900')}
+        </div>
+        ${found.length ? `<p class="font-code-sm text-[11px] text-slate-500 mt-3 leading-relaxed">${basis}</p>` : ''}
+        ${table}
+        ${uncheckedLine}`;
+      $('scanClear').addEventListener('click', clearLastScan);
+      box.classList.remove('hidden');
+    }
+
+    // --- Ultima scansione persistente -------------------------------------------
+    // Le scansioni sono gia' nel registro (scans + scan_results): al caricamento
+    // la dashboard rilegge l'ultima completata dall'utente, cosi' tornando da
+    // /findings non si perde. PULISCI la nasconde (il registro e' append-only e
+    // non si cancella): si ricorda fino a quale scansione nascondere, e la
+    // prossima scansione torna a comparire.
+    function clearKey() { return 'vfa.scanClearedThrough.' + (scanUserId || 'me'); }
+    async function restoreLastScan() {
+      let j;
+      try {
+        const r = await fetch('/api/scan/last', { headers: { Accept: 'application/json' } });
+        if (!r.ok) return false;
+        j = await r.json();
+      } catch (_) { return false; }
+      if (!j) return false;
+      scanUserId = j.user || null;
+      if (!j.scan || !j.target || !j.target.product) return false;
+      let cleared = 0;
+      try { cleared = parseInt(localStorage.getItem(clearKey()) || '0', 10) || 0; } catch (_) { }
+      if (j.scan.id <= cleared) return false;
+      if (es) return false;          // nel frattempo e' partita una scansione nuova
+      applyRestoredScan(j);
+      return true;
+    }
+    function applyRestoredScan(j) {
+      stopDemo();
+      if (graphFadeTimer) { clearTimeout(graphFadeTimer); graphFadeTimer = null; }
+      const res = j.results || [];
+      scanHosts = res.map(hostFromResult);
+      scanResults = res.map((r) => r.vuln_match);
+      scanRows = res.map((r) => rowFromResult(r, j.target.product));
+      lastAdvisory = j.advisory || null;
+      lastQuery = j.scan.query || '';
+      lastScanAt = j.scan.at;
+      lastScanId = j.scan.id;
+      verifiedCount = res.length;
+      foundCount = res.filter((r) => r.product_found).length;
+      notFoundCount = verifiedCount - foundCount;
+      foundAuthLinux = res.filter((r) => r.product_found && r.method === 'auth-ssh').length;
+      lastTarget = Object.assign({}, j.target, {
+        hosts: scanHosts.slice(), scanned: verifiedCount, found_on: foundCount,
+        found_auth_linux: foundAuthLinux, deps_source: 'runtime', scanned_at: lastScanAt,
+      });
+      $('kpiAssets').textContent = verifiedCount.toLocaleString();
+      $('kpiAssetsDelta').textContent = t('dash.verified_count', { n: verifiedCount });
+      $('postureNote').textContent = t('dash.posture_note', { n: notFoundCount });
+      computePosture();
+      if ($('scanExportXls')) $('scanExportXls').disabled = !scanRows.length;
+      graphCanvas.style.opacity = '1';
+      graphLegend.style.opacity = '1';
+      try { renderGraph(lastTarget); } catch (err) { console.error('[graph]', err); }
+      try { renderScanSummary(); } catch (err) { console.error('[summary]', err); }
+      log(`<span class="text-indigo-400">[SYS]</span> ${t('log.scan_restored', { d: escHtml(fmtScanDate(lastScanAt)), q: escHtml(lastQuery) })}`, 'opacity-70');
+      ['pipe-parse', 'pipe-osint', 'pipe-detect'].forEach((id) => setPipeStep(id, 'done'));
+    }
+    async function clearLastScan() {
+      let through = lastScanId || 0;
+      // Anche una scansione appena finita, di cui lo stream non ha dato l'id.
+      try {
+        const r = await fetch('/api/scan/last', { headers: { Accept: 'application/json' } });
+        const j = r.ok ? await r.json() : null;
+        if (j && j.user) scanUserId = j.user;
+        if (j && j.scan && j.scan.id > through) through = j.scan.id;
+      } catch (_) { }
+      try { localStorage.setItem(clearKey(), String(through)); } catch (_) { }
+      location.reload();
+    }
+
     let es = null;
     let _scanDone = false;
     function runScan() {
@@ -1935,6 +2239,13 @@
       lastTarget = null;
       scanResults = [];
       scanRows = [];
+      scanHosts = [];
+      lastAdvisory = null;
+      lastQuery = desc;
+      lastScanAt = null;
+      lastScanId = null;
+      scanStartedAt = new Date().toISOString();
+      $('scanSummary').classList.add('hidden');
       if ($('scanExportXls')) $('scanExportXls').disabled = true;
       setPosture(0);
       cveTotal = 0;
@@ -2009,22 +2320,8 @@
           setPipeStep('pipe-detect', 'running');
         }
         scanResults.push(r.vuln_match);
-        // Riga piatta per l'export XLSX (colonne analizzabili in Excel).
-        scanRows.push({
-          ip: r.ip,
-          product: (lastTarget && lastTarget.product) || '',
-          product_found: r.product_found ? 'yes' : 'no',
-          vuln_match: r.vuln_match,
-          detected_version: r.detected_version || '',
-          method: r.method || '',
-          match_basis: r.match_basis || '',
-          affected_version: r.affected_version || '',
-          cve_count: (r.cve_count === null || r.cve_count === undefined) ? '' : r.cve_count,
-          cve_ids: (r.cve_ids || []).join(' '),
-          os_type: r.os_type || '',
-          os_major_version: r.os_major_version || '',
-          remediation: r.remediation || '',
-        });
+        scanHosts.push(hostFromResult(r));
+        scanRows.push(rowFromResult(r, lastTarget && lastTarget.product));
         if ($('scanExportXls')) $('scanExportXls').disabled = false;
         verifiedCount += 1;
         $('kpiAssets').textContent = verifiedCount.toLocaleString();
@@ -2092,6 +2389,7 @@
 
       es.addEventListener('advisory', (e) => {
         const a = JSON.parse(e.data);
+        lastAdvisory = a.affected_version || null;
         log(`<span class="text-amber-400">[AI]</span> ${t('log.ai_affected')}: <span class="text-white">${escHtml(a.affected_version)}</span> <span class="text-slate-500">(${escHtml(a.product)})</span>`);
       });
 
@@ -2179,6 +2477,8 @@
         es.close(); runBtn.disabled = false;
         const d = JSON.parse(e.data);
         const note = d.note === 'No product identified.' ? t('note.no_product') : d.note;
+        lastScanAt = scanStartedAt || new Date().toISOString();
+        lastScanId = d.scan_id || null;
         log(`<span class="text-indigo-400">[SYS]</span> ${t('scan.complete', { n: d.scanned })}${note ? ' · ' + escHtml(note) : ''}`, 'opacity-70');
         setPipeStep('pipe-parse', 'done');
         setPipeStep('pipe-osint', 'done');
@@ -2188,8 +2488,10 @@
         if (graphFadeTimer) { clearTimeout(graphFadeTimer); graphFadeTimer = null; }
         graphCanvas.style.opacity = '1';
         graphLegend.style.opacity = '1';
+        if (lastTarget) { lastTarget.hosts = scanHosts.slice(); lastTarget.scanned_at = lastScanAt; }
         try { renderGraph(lastTarget); } catch (err) { console.error('[graph]', err); }
         computePosture();
+        try { renderScanSummary(); } catch (err) { console.error('[summary]', err); }
         $('kpiAssetsDelta').textContent = t('dash.verified_count', { n: verifiedCount });
         $('aiScanProgressLabel').textContent = `Scan complete — ${d.scanned} asset${d.scanned !== 1 ? 's' : ''} checked`;
         $('aiScanProgressBar').style.width = '100%';
@@ -2240,6 +2542,7 @@
         assetList.innerHTML = lastAssets.map(assetRow).join('');
       }
       if (lastTarget) renderGraph(lastTarget);
+      if (!$('scanSummary').classList.contains('hidden')) renderScanSummary();
       if (_lastRun) renderCriticalFindings(_lastRun);
       updateVulnsKpi();
     });
@@ -2264,6 +2567,7 @@
 
     // Avvia il grafo demo finche' l'utente non lancia una scansione reale.
     startDemo();
+    restoreLastScan();
   </script>
 </body>
 

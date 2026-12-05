@@ -39,7 +39,7 @@ from assets import (load_assets, get_asset, add_asset, update_asset,
                     Asset, AssetStoreError)
 from crypto import encrypt_password, is_encrypted, decrypt_password
 from config import load_config, save_config
-from osint import identify_product, extract_local
+from osint import identify_product, extract_local, extract_version
 from scanner import scan_asset, _get_simulate_auth as _simulate_auth, version_affected
 from cve import (query_osv, summarize_cves, query_osv_ids, extract_affected_version,
                  query_osv_ecosystem, os_ecosystem, generate_remediation,
@@ -3323,6 +3323,103 @@ async def api_identify(request: Request,
     return {"description": description, "target": info.to_dict()}
 
 
+def _runtime_linkage(results: list) -> tuple:
+    """
+    Librerie collegate (unione delle dipendenze runtime lette via SSH) e archi
+    reali fra loro, deduplicati e non orientati, con entrambi gli estremi fra
+    le librerie risolte. Ritorna (dipendenze, archi, host che le hanno fornite).
+    Usata dallo stream della scansione e dal ripristino dell'ultima scansione.
+    """
+    deps = sorted({d for r in results for d in (r.get("dependencies") or [])})
+    contributing = sum(1 for r in results if r.get("dependencies"))
+    dep_set = set(deps)
+    seen: set = set()
+    edges: list[list[str]] = []
+    for r in results:
+        for pair in (r.get("dep_edges") or []):
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                continue
+            a, b = pair
+            if a not in dep_set or b not in dep_set or a == b:
+                continue
+            key = tuple(sorted((a, b)))
+            if key not in seen:
+                seen.add(key)
+                edges.append([a, b])
+    return deps, edges, contributing
+
+
+# Righe salvate prima del campo 'checked': si deduce dalle evidenze, che lo
+# scanner scrive in questi due casi quando l'host non si e' potuto verificare.
+_UNCHECKED_EVIDENCE = ("SSH errore", "Nessuna porta target raggiungibile")
+
+
+@app.get("/api/scan/last")
+def api_scan_last(user: CurrentUser = Depends(get_current_user)):
+    """
+    Ultima scansione completata dall'utente corrente, per ripristinarla in
+    dashboard: prima, tornando da /findings, il risultato era perso e la mappa
+    tornava alla demo. Le scansioni sono gia' nel registro (scans,
+    scan_results): qui si rileggono, filtrate sul cono di visibilita'.
+    {"scan": null} se non ce n'e' nessuna.
+    """
+    scan = db.fetch_last_scan(user.id)
+    if scan is None:
+        return JSONResponse({"error": "Supabase unreachable"}, status_code=503)
+    if not scan:
+        return {"scan": None, "user": user.id}
+    ips = visible_asset_ips(user)
+    results = []
+    for r in scan.get("results") or []:
+        if ips is not None and r.get("ip") not in ips:
+            continue
+        checked = r.get("checked")
+        if checked is None:
+            checked = not (r.get("raw_evidence") or "").startswith(_UNCHECKED_EVIDENCE)
+        results.append({
+            "ip": r.get("ip"),
+            "product_found": bool(r.get("product_found")),
+            "detected_version": r.get("detected_version"),
+            "vuln_match": r.get("vuln_match"),
+            "cve_count": r.get("cve_count"),
+            "cve_ids": r.get("cve_ids") or [],
+            "method": r.get("method"),
+            "checked": bool(checked),
+            "raw_evidence": (r.get("raw_evidence") or "")[:300],
+            "affected_version": r.get("affected_version"),
+            "match_basis": r.get("match_basis"),
+            "os_type": r.get("os_type"),
+            "os_major_version": r.get("os_major_version"),
+            "dependencies": r.get("dependencies") or [],
+            "dep_edges": r.get("dep_edges") or [],
+        })
+    deps, edges, contributing = _runtime_linkage(results)
+    source = scan.get("affected_source")
+    return {
+        "user": user.id,
+        "scan": {
+            "id": scan.get("id"),
+            # Avvio della scansione: la stessa data che la dashboard mostra
+            # subito dopo una scansione dal vivo.
+            "at": scan.get("created_at") or scan.get("final_ts"),
+            "query": scan.get("description") or "",
+        },
+        "target": {
+            "product": scan.get("product"),
+            # La versione della ricerca non e' salvata a parte ('version' viene
+            # riscritta con quella di sintesi): si rilegge dal testo cercato.
+            "version": extract_version(scan.get("description") or "") if source == "input" else None,
+            "matched_alias": scan.get("matched_alias"),
+            "source": scan.get("source"),
+            "deps": deps,
+            "edges": edges,
+            "deps_assets": contributing,
+        },
+        "advisory": scan.get("affected_version") if source == "ai" else None,
+        "results": results,
+    }
+
+
 @app.get("/api/scan")
 def api_scan(request: Request, description: str, use_osint: bool = True,
              lang: str = "en", deep: bool = False,
@@ -3467,23 +3564,7 @@ def api_scan(request: Request, description: str, use_osint: bool = True,
         # 3b. Grafo dipendenze REALI: unione delle dipendenze runtime rilevate
         #     (ldd -> pacchetto) su tutti gli asset dove il prodotto e' presente.
         #     Nessuna tabella di assunzioni: solo cio' che e' linkato sui target.
-        runtime_deps = sorted({
-            d for r in all_results for d in (r.get("dependencies") or [])
-        })
-        contributing = sum(1 for r in all_results if r.get("dependencies"))
-        # Archi inter-dipendenza reali: unione deduplicata (non orientata), con
-        # entrambi gli estremi fra le dipendenze risolte.
-        _dep_set = set(runtime_deps)
-        _seen_edges: set = set()
-        runtime_edges: list[list[str]] = []
-        for r in all_results:
-            for a, b in (r.get("dep_edges") or []):
-                if a not in _dep_set or b not in _dep_set or a == b:
-                    continue
-                key = tuple(sorted((a, b)))
-                if key not in _seen_edges:
-                    _seen_edges.add(key)
-                    runtime_edges.append([a, b])
+        runtime_deps, runtime_edges, contributing = _runtime_linkage(all_results)
         yield _sse("deps", {
             "product": target.product,
             "dependencies": runtime_deps,
@@ -3521,7 +3602,8 @@ def api_scan(request: Request, description: str, use_osint: bool = True,
             if triage_text:
                 yield _sse("triage", {"report": triage_text, "product": target.product})
 
-        yield _sse("done", {"scanned": len(assets)})
+        # scan_id: serve alla dashboard per "PULISCI" (nasconde questa scansione).
+        yield _sse("done", {"scanned": len(assets), "scan_id": scan_id})
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 

@@ -1067,18 +1067,64 @@ Layout (top to bottom):
 
 1. **KPI cards** — Verified Assets, Active Vulnerabilities, Security Posture Score
 2. **THREAT INTELLIGENCE QUERY** + **SCAN_ENGINE_TTY1** (real-time console output)
-3. **DETECTED PRODUCTS NETWORK** (graph) + **ASSET AUTHENTICATION** (status bars)
-4. Scan progress bar + results
+3. Scan progress bar, replaced at the end of the scan by **SCAN RESULT**
+4. **PRODUCT MAP · HOSTS & LINKED LIBRARIES** (graph) + **ASSET AUTHENTICATION** (status bars)
 
-#### DETECTED PRODUCTS NETWORK
+The console keeps its own palette, so its messages stay readable in both themes
+(light text on the dark terminal, dark text on the light one).
 
-SVG graph mapping the identified product (central cyan node) and its known dependencies (`PRODUCT_DEPENDENCIES` in `osint.py`), with radial product→dependency edges and dashed edges between related libraries (`DEP_RELATIONS`).
+#### SCAN RESULT
+
+Shown when a scan ends. Four tiles and a table, so the outcome does not have to
+be read back line by line from the console:
+
+| Tile | Meaning |
+|---|---|
+| FOUND ON | hosts where the product was seen, out of the hosts scanned |
+| VULNERABLE | of those, how many run an affected version (+ how many are uncertain) |
+| NOT PRESENT | the host answered and the product was not there |
+| NOT VERIFIED | no connection, unresolvable name or no banner: the product is *unknown* there, not absent. Listed by name; hovering shows the reason |
+
+A line states what the verdict was compared with: the version in the query (a
+real comparison), a range inferred by the AI when the query has no version (to be
+checked: it can change between runs, and `all` flags every installed version), or
+nothing (presence only → uncertain). Versions are compared on their numeric
+release: `9.6p1` (OpenSSH portable) is 9.6, and a Debian epoch/revision
+(`1:8.2p1-4ubuntu0.13`) is ignored. The table lists the hosts where the product was
+found, worst first (up to 8; EXPORT XLS exports all). Each scan result carries
+`checked: false` when the host could not be verified.
+
+**The last scan persists.** Scans are already recorded in the scan ledger
+(`scans` + `scan_results`, which now also keep `checked` and the libraries read
+over SSH). On load the dashboard asks `GET /api/scan/last` for the current user's
+last *completed* scan and restores result, map, export and date — so clicking a
+host (which opens its findings) and coming back loses nothing. An interrupted scan
+is not restored; the previous completed one is. **CLEAR** hides it from the
+dashboard only (the ledger is append-only and keeps it, see Audit); the next scan
+shows up again. Scoped roles get their visibility cone only.
+
+#### PRODUCT MAP · HOSTS & LINKED LIBRARIES
+
+Canvas map around the identified product (central body):
+
+- **Squares** — the hosts where the scan found it, coloured by verdict (red
+  vulnerable, amber uncertain, green not affected). They come from every kind of
+  check, banner included.
+- **Circles** — the libraries the product binary actually links, measured over SSH
+  on authenticated Linux hosts where it is installed (`ldd`, then `dpkg -S` /
+  `rpm -qf`; base libraries filtered out). Dashed ring/edges: a library pulled in by
+  another library (`DT_NEEDED`). Size = known CVE, glow = exploit probability, from
+  the latest posture run.
+
+Banner-only, Windows or unreachable hosts appear as squares but cannot provide
+libraries — a limit of the evidence, not a bug.
 
 | State | Visual |
 |---|---|
 | Idle (no scan) | Rotating demo: the graph switches product every 3s with a `LIVE DEMO` badge |
 | Scan in progress | Graph-style **loader**: central node with spinner, rotating rings, pulsing placeholder nodes; legend with shimmer skeleton |
-| Scan complete | Real graph of the detected product + legend with dependencies and inter-dependency link count |
+| Found | Host squares (+ library circles when SSH data exists); beside them hosts and libraries, worst first, and a hover readout |
+| Not found | Central body only: *“{product} was not found on any of the N host(s) that answered”* |
 
 #### ASSET AUTHENTICATION
 
@@ -1601,6 +1647,7 @@ omitted for scoped roles for the same reason.
 | `POST /api/findings/export` (audit context) | ✅ | ✅ | ✅ own cone only | ✅ | ✅ | ✅ own cone only |
 | `POST /api/findings/scan-local` | ✅ | ✅ | ✅ `asset_ip` required and in scope | 403 | 403 | 403 |
 | `GET /api/scan`, `/api/posture/scan` | ✅ | ✅ | only assigned assets | 403 | 403 | 403 |
+| `GET /api/scan/last` (own last completed scan) | own | own | own, cone only | own | own | own, cone only |
 | `GET /api/settings` | ✅ | ✅ read | 403 | 403 | 403 | 403 |
 | `POST /api/settings` (app configuration) | ✅ **admin only** | 403 | 403 | 403 | 403 | 403 |
 | `POST /api/settings/ticketing/check` | ✅ **admin only** | 403 | 403 | 403 | 403 | 403 |

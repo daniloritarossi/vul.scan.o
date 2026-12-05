@@ -53,6 +53,14 @@ ALTER TABLE public.scan_results
   ADD COLUMN IF NOT EXISTS os_type           text,   -- 'linux' | 'windows' (da inventario)
   ADD COLUMN IF NOT EXISTS os_major_version  text;   -- es. '22.04', '10', '2019'
 
+-- Ripristino dell'ultima scansione in dashboard senza rifarla: esito della
+-- verifica (false = host non verificato) e librerie collegate lette via SSH,
+-- con gli archi reali fra loro. Colonne nuove, nessuna riga riscritta.
+ALTER TABLE public.scan_results
+  ADD COLUMN IF NOT EXISTS checked           boolean,
+  ADD COLUMN IF NOT EXISTS dependencies      jsonb DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS dep_edges         jsonb DEFAULT '[]'::jsonb;
+
 -- Audit ledger: attore (chi ha lanciato la scansione) + catena hash tamper-evident.
 --   actor_id/actor_name  -> utente autore (snapshot), immutabili
 --   hash_ts              -> timestamp usato nel calcolo hash (deterministico)
