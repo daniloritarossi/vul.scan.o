@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Articolo v1.0.79</title>
+<style>
+ :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2226; --muted:#5e6670; --line:#e1e4e8; }
+ body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; }
+ main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+ section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:28px 32px; margin-bottom:32px; }
+ .tag { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+ .title { font-size:28px; font-weight:700; line-height:1.25; margin:0 0 24px; }
+ article { border-top:1px solid var(--line); padding-top:16px; }
+ h2 { font-size:22px; margin:28px 0 8px; }
+ li { margin-bottom:8px; }
+</style></head><body><main>
+<p>Copia il <b>titolo</b> nel campo titolo dell'editor articoli, poi seleziona il <b>corpo</b> e incollalo: titoli, grassetti ed elenchi restano.</p>
+<section lang="en">
+  <p class="tag">English — titolo da incollare nel campo titolo</p>
+  <p class="title">"Demo keys, local use only": the comment that handed out every installation's database</p>
+  <p class="tag">Corpo — seleziona da qui in giù fino alla fine del riquadro</p>
+  <article>
+  <p><em>What I found when I attacked my own project before calling it stable — and four lessons for anyone who ships software people install themselves.</em></p>
+<p>For months VUL.SCAN.O carried a "-beta" suffix. It is a self-hosted, open-source vulnerability management platform: it aggregates findings, tracks them through their lifecycle and keeps a tamper-evident audit trail. The label was a comfortable place to stand. Beta means "don't hold me to it".</p>
+<p>Before removing it, I did what the product asks its own users to do: I looked at it the way an attacker would.</p>
+<h2>Six roles, one uncomfortable result</h2>
+<p>The application has six roles, from an admin who configures everything to a stakeholder who sees read-only data about their own servers and nothing else. The test covered all of them, plus the anonymous visitor. Does each role reach only what it should? Does a department head see only their own hosts, on every one of sixteen read endpoints? Can a session cookie be forged, replayed, stretched? Does demoting a user take effect on the next click, or at the next login?</p>
+<p>Most of it held. Forged session tokens were rejected in all five variants I tried. The visibility cones held against real data. Asset credentials never left the server.</p>
+<p>The finding that mattered was not in the application at all.</p>
+<h2>The keys were in the repository</h2>
+<p>The database layer runs locally in Docker: Postgres, PostgREST, a small gateway. Its configuration file held the JWT secret, the service key and the database password. That file was committed to the repository. Next to the values sat a comment: "demo keys, valid for local use only".</p>
+<p>Read that comment from the other side. Every installation that never changed those values — realistically, all of them — shared one set of keys, published on GitHub. And the service key bypasses the application's access control by design: it is how the backend talks to the database. With it I could read every user's password hash, and the API accepted writes.</p>
+<p>Bound to localhost, yes. But localhost is reachable by every process on the machine, and by any web page open in the browser of the person sitting at it: the REST layer answered requests from any origin.</p>
+<p>Nobody decided to ship shared secrets. It happened the way it usually does: a demo setup that worked, a comment to reassure whoever came next, and a default nobody would ever change, because it never asked to be changed.</p>
+<p><strong>A comment is documentation. It is not a control.</strong> If the safe path depends on someone reading a comment and acting on it, the unsafe path is the default.</p>
+<h2>Fixing it was the easy part</h2>
+<p>Generating random secrets on first start is a few dozen lines of code. The real work was the installations already out there.</p>
+<p>They had to be recognised without putting the public secret back into the code, so the setup compares a SHA-256 fingerprint of the old values, never the values themselves. They had to migrate without anyone reading release notes, so it happens on the next start. And their data had to stay exactly where it was.</p>
+<p>Then Postgres taught me something. The image applies its password only when the data volume is first created. On an existing volume, changing the configuration changes nothing. The application would have moved to the new password while the database kept accepting the old, public one — for all nine login roles, the superuser included.</p>
+<p>So the setup now resets every role that can log in, through the container's local socket, so that it works whatever the old password was. Then it restarts everything that connects with it — including a gateway that, it turned out, keeps pointing at a container that no longer exists.</p>
+<p><strong>Rotating a secret means changing it everywhere it is accepted, not everywhere it is written.</strong></p>
+<h2>The test that could not fail</h2>
+<p>To prove the rotation worked, I connected to the database with the old password. It was accepted. Every role, every time.</p>
+<p>For a minute it looked as if nothing had changed. Something had — my test was wrong. I was connecting from inside the container, where Postgres trusts local connections without checking any password at all. From there, every password is correct.</p>
+<p>Tested from the host, through the published port, the way a real client arrives: the old password was rejected on all nine roles, and the new one accepted.</p>
+<p><strong>A test that cannot fail tells you nothing. Check which side of the door you are knocking from.</strong></p>
+<h2>What "stable" means here</h2>
+<p>v1.0.79 is out, without "-beta". Every installation now generates its own keys, older ones migrate on their own, and "update and restart" is the whole procedure.</p>
+<p>Stable does not mean finished. The security pass found other, smaller things. They are being fixed, and they will be described when they are closed, not before: announcing an open weakness helps exactly one kind of reader.</p>
+<p>What it does mean is narrower and more useful. I trust the foundations enough to stop hiding behind a label, and when I find something, it goes in the release notes.</p>
+<h2>If you ship software people install themselves</h2>
+<ol><li><strong>Your defaults are your security posture.</strong> Most users will never change them. Design for that, not for the careful few.</li><li><strong>Secrets must be born on the machine that uses them.</strong> Anything in a repository becomes public sooner or later.</li><li><strong>The migration is part of the fix.</strong> A patch that protects new installations and leaves existing ones exposed has fixed the brochure.</li><li><strong>Test from where the attacker stands.</strong> A check run from a privileged position proves only that you are privileged.</li></ol>
+<p>VUL.SCAN.O is self-hosted and Apache-2.0, uses local AI through Ollama, and sends no personal data in prompts. Code and release notes: github.com/daniloritarossi/vul.scan.o</p>
+  </article>
+</section>
+<section lang="it">
+  <p class="tag">Italiano — titolo da incollare nel campo titolo</p>
+  <p class="title">«Chiavi demo, solo per uso locale»: il commento che consegnava il database di ogni installazione</p>
+  <p class="tag">Corpo — seleziona da qui in giù fino alla fine del riquadro</p>
+  <article>
+  <p><em>Cosa ho trovato attaccando il mio progetto prima di chiamarlo stabile — e quattro lezioni per chi distribuisce software che altri installano da sé.</em></p>
+<p>Per mesi VUL.SCAN.O ha portato il suffisso «-beta». È una piattaforma di vulnerability management open source e self-hosted: raccoglie i finding, ne segue il ciclo di vita e tiene un registro di audit a prova di manomissione. L'etichetta era un posto comodo in cui stare. Beta vuol dire «non prendermi in parola».</p>
+<p>Prima di toglierla ho fatto quello che il prodotto chiede ai suoi utenti: l'ho guardato con gli occhi di chi attacca.</p>
+<h2>Sei ruoli, un risultato scomodo</h2>
+<p>L'applicazione ha sei ruoli, dall'admin che configura tutto allo stakeholder che vede in sola lettura i propri server e nient'altro. Il test li ha coperti tutti, più il visitatore anonimo. Ogni ruolo arriva solo dove deve? Il responsabile di reparto vede solo i suoi host, su ognuno dei sedici endpoint di lettura? Un cookie di sessione si può falsificare, riusare, allungare? Se degrado un utente, l'effetto arriva al clic successivo o al prossimo login?</p>
+<p>Quasi tutto ha retto. I token di sessione falsificati sono stati respinti in tutte e cinque le varianti provate. I coni di visibilità hanno tenuto sui dati reali. Le credenziali degli asset non sono mai uscite dal server.</p>
+<p>Il problema che contava non stava nell'applicazione.</p>
+<h2>Le chiavi erano nel repository</h2>
+<p>Il database gira in locale su Docker: Postgres, PostgREST, un piccolo gateway. Il suo file di configurazione conteneva il JWT secret, la service key e la password del database. Quel file era nel repository. Accanto ai valori, un commento: «chiavi demo, valide solo per uso locale».</p>
+<p>Leggete quel commento dall'altra parte. Ogni installazione che non aveva cambiato quei valori — cioè, realisticamente, tutte — condivideva lo stesso mazzo di chiavi, pubblicato su GitHub. E la service key scavalca per costruzione il controllo accessi dell'applicazione: è il modo in cui il backend parla col database. Con quella potevo leggere l'hash della password di ogni utente, e l'API accettava anche le scritture.</p>
+<p>Esposto solo su localhost, certo. Ma localhost lo raggiunge ogni processo della macchina, e qualunque pagina web aperta nel browser di chi ci lavora: lo strato REST rispondeva a richieste da qualsiasi origine.</p>
+<p>Nessuno ha deciso di distribuire segreti condivisi. È successo come succede di solito: una configurazione demo che funzionava, un commento per rassicurare chi veniva dopo, e un default che nessuno avrebbe mai cambiato, perché non chiedeva di essere cambiato.</p>
+<p><strong>Un commento è documentazione. Non è un controllo.</strong> Se la strada sicura dipende da qualcuno che legge un commento e agisce di conseguenza, la strada insicura è il default.</p>
+<h2>Correggere era la parte facile</h2>
+<p>Generare segreti casuali al primo avvio sono poche decine di righe. Il lavoro vero erano le installazioni già in giro.</p>
+<p>Andavano riconosciute senza rimettere il segreto pubblico nel codice: il setup confronta un'impronta SHA-256 dei vecchi valori, mai i valori. Dovevano migrare senza che qualcuno leggesse le note di rilascio: succede al primo avvio successivo. E i dati dovevano restare esattamente dov'erano.</p>
+<p>Poi Postgres mi ha insegnato una cosa. L'immagine applica la password solo quando crea il volume dei dati. Su un volume esistente, cambiare la configurazione non cambia niente. L'applicazione sarebbe passata alla password nuova, e il database avrebbe continuato ad accettare quella vecchia, pubblica — per tutti e nove i ruoli con login, superuser compreso.</p>
+<p>Così il setup ora reimposta ogni ruolo che può autenticarsi, dal socket locale del container, in modo che funzioni qualunque fosse la password precedente. Poi riavvia tutto ciò che si collega con quella password — compreso un gateway che, si è scoperto, continuava a puntare a un container che non esisteva più.</p>
+<p><strong>Ruotare un segreto vuol dire cambiarlo ovunque viene accettato, non ovunque è scritto.</strong></p>
+<h2>Il test che non poteva fallire</h2>
+<p>Per dimostrare che la rotazione aveva funzionato, mi sono collegato al database con la vecchia password. Accettata. Ogni ruolo, ogni volta.</p>
+<p>Per un minuto è sembrato che non fosse cambiato niente. Era cambiato — era sbagliato il mio test. Mi collegavo da dentro il container, dove Postgres si fida delle connessioni locali senza controllare alcuna password. Da lì, qualsiasi password è giusta.</p>
+<p>Rifatto dall'host, attraverso la porta pubblicata, da dove arriva un client vero: vecchia password respinta su tutti e nove i ruoli, nuova password accettata.</p>
+<p><strong>Un test che non può fallire non dice niente. Controllate da quale lato della porta state bussando.</strong></p>
+<h2>Cosa vuol dire «stabile» qui</h2>
+<p>La v1.0.79 è uscita, senza «-beta». Ogni installazione genera le proprie chiavi, quelle vecchie migrano da sole, e «aggiorna e riavvia» è tutta la procedura.</p>
+<p>Stabile non vuol dire finito. Il test di sicurezza ha trovato altre cose, più piccole. Le sto correggendo, e le racconterò quando saranno chiuse, non prima: annunciare una debolezza ancora aperta aiuta un solo tipo di lettore.</p>
+<p>Vuol dire una cosa più stretta e più utile. Mi fido abbastanza delle fondamenta da smettere di ripararmi dietro un'etichetta, e quando trovo qualcosa, finisce nelle note di rilascio.</p>
+<h2>Se distribuite software che altri installano da sé</h2>
+<ol><li><strong>I vostri default sono la vostra postura di sicurezza.</strong> La maggior parte degli utenti non li cambierà mai. Progettate per loro, non per i pochi attenti.</li><li><strong>I segreti devono nascere sulla macchina che li usa.</strong> Tutto quello che sta in un repository, prima o poi, è pubblico.</li><li><strong>La migrazione fa parte della correzione.</strong> Una patch che protegge le installazioni nuove e lascia esposte quelle esistenti ha corretto la brochure.</li><li><strong>Testate da dove sta chi attacca.</strong> Una verifica fatta da una posizione privilegiata dimostra solo che siete privilegiati.</li></ol>
+<p>VUL.SCAN.O è self-hosted e Apache-2.0, usa AI locale tramite Ollama e non manda dati personali nei prompt. Codice e note di rilascio: github.com/daniloritarossi/vul.scan.o</p>
+  </article>
+</section>
+</main></body></html>
