@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi&logoColor=white">
   <img alt="Supabase local" src="https://img.shields.io/badge/Supabase-local%20Docker-3FCF8E?logo=supabase&logoColor=white">
   <img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache--2.0-D22128?logo=apache&logoColor=white">
 </p>
@@ -97,7 +97,7 @@ Rules of thumb: each extra Ollama model adds its own size on disk (4–5 GB for 
 
 ### Software (auto-installed by `start.sh` when missing)
 
-- **Python 3.10+** with `venv`
+- **Python 3.11+** with `venv`. Ubuntu 22.04 ships 3.10: `sudo apt install python3.11 python3.11-venv` and start with `PYTHON=python3.11 ./start.sh` (the variable picks the interpreter for `.venv`). The optional analysis add-on (`vfa-agent`) needs **Python 3.12+**.
 - **Docker** + `docker compose` v2 plugin (local Supabase stack)
 - **Go ≥ 1.21** (one-time `encdec` build)
 - `curl`, `git`
@@ -113,7 +113,7 @@ Rules of thumb: each extra Ollama model adds its own size on disk (4–5 GB for 
 
 ## Installation
 
-Requires: **Python 3.10+**, `pip`, `venv`, `curl`, `git`, **Docker** (with the `docker compose` v2 plugin), **Go ≥ 1.21** (to build `encdec`).
+Requires: **Python 3.11+**, `pip`, `venv`, `curl`, `git`, **Docker** (with the `docker compose` v2 plugin), **Go ≥ 1.21** (to build `encdec`).
 On Debian/Ubuntu: `sudo apt install python3-pip python3-venv curl git golang docker-compose-plugin`
 
 **Missing dependencies are installed automatically.** At every launch `start.sh` runs a preflight on `python3`/`venv`/`curl`/`git` and, before using them, checks Go (≥ 1.21), Docker (binary + running daemon) and the `docker compose` v2 plugin: anything missing is installed via `apt` (sudo prompt) — if `apt` is unavailable or the install fails, the script aborts with manual instructions.

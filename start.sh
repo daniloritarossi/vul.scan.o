@@ -161,6 +161,30 @@ _preflight() {
 }
 _preflight
 
+# Interprete con cui si crea .venv. Di default python3; su una distro con
+# python3 troppo vecchio si indica quello giusto: PYTHON=python3.11 ./start.sh
+VENV_PYTHON="${PYTHON:-python3}"
+
+_require_python() {
+  # FastAPI, Starlette, uvicorn e supabase richiedono Python >= 3.11. Con un
+  # interprete piu' vecchio pip fallirebbe dopo con "No matching distribution
+  # for fastapi==...", che non dice cosa fare. Lo si dice qui, prima.
+  local _min="3.11" _have
+  if ! command -v "$VENV_PYTHON" >/dev/null 2>&1; then
+    printf 'ERROR: PYTHON=%s not found.\n' "$VENV_PYTHON" >&2
+    exit 1
+  fi
+  _have=$("$VENV_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null) || return 0
+  if ! "$VENV_PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+    printf 'ERROR: Python %s found (%s), %s or newer is required.\n' "$_have" "$VENV_PYTHON" "$_min" >&2
+    printf '       Ubuntu 22.04 ships 3.10: apt install python3.11 python3.11-venv\n' >&2
+    printf '       (universe repository), then run: PYTHON=python3.11 ./start.sh\n' >&2
+    printf '       Or use Ubuntu 24.04 / Debian 12.\n' >&2
+    exit 1
+  fi
+}
+_require_python
+
 # ── Ollama: installazione, avvio e verifica modello (LLM di default) ─────────
 # Usata dal wizard AI e dal precheck a ogni avvio. Se URL locale: installa
 # ollama (script ufficiale) e avvia il server se serve. In ogni caso: pull del
@@ -874,7 +898,7 @@ _ensure_venv() {
   else
     printf '==> creating virtualenv .venv\n' >&2
   fi
-  python3 -m venv .venv >/dev/null 2>&1 || {
+  "$VENV_PYTHON" -m venv .venv >/dev/null 2>&1 || {
     printf '  ✗  Could not create .venv — install python3-venv and retry.\n' >&2
     return 1
   }

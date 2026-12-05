@@ -470,7 +470,7 @@ def _filter_posture_run(run: dict, ips) -> dict:
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     """Pagina di login (unica pagina accessibile senza sessione)."""
-    return templates.TemplateResponse("login.html", {"request": request})
+    return templates.TemplateResponse(request, "login.html")
 
 
 @app.post("/api/login")
@@ -617,8 +617,8 @@ def api_version_check(user: CurrentUser = Depends(get_current_user)):
 def activate_page(request: Request, token: str = ""):
     """Pagina di attivazione/reset: l'utente sceglie la propria password.
     Raggiungibile senza sessione (il token one-time E' la credenziale)."""
-    return templates.TemplateResponse("activate.html",
-                                      {"request": request, "token": token})
+    return templates.TemplateResponse(
+        request, "activate.html", {"token": token})
 
 
 @app.post("/api/activate")
@@ -668,8 +668,7 @@ def change_password_page(request: Request,
                          user: CurrentUser = Depends(get_current_user)):
     """Pagina di cambio password (anche in modalita' forzata)."""
     return templates.TemplateResponse(
-        "change_password.html",
-        {"request": request, "forced": user.must_change_password})
+        request, "change_password.html", {"forced": user.must_change_password})
 
 
 @app.post("/api/change-password")
@@ -753,27 +752,25 @@ async def api_forgot(request: Request):
 def index(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Serve la singola pagina dell'applicazione."""
     return templates.TemplateResponse(
-        "index.html",
-        {"request": request, "simulate_auth": _simulate_auth()},
-    )
+        request, "index.html", {"simulate_auth": _simulate_auth()})
 
 
 @app.get("/assets", response_class=HTMLResponse)
 def assets_page(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Pagina di gestione (CRUD) dell'inventario asset."""
-    return templates.TemplateResponse("assets.html", {"request": request})
+    return templates.TemplateResponse(request, "assets.html")
 
 
 @app.get("/audit", response_class=HTMLResponse)
 def audit_page(request: Request, user: CurrentUser = Depends(_audit_reader)):
     """Pagina AUDIT: storico dei risultati di scansione salvati su Supabase."""
-    return templates.TemplateResponse("audit.html", {"request": request})
+    return templates.TemplateResponse(request, "audit.html")
 
 
 @app.get("/sbom", response_class=HTMLResponse)
 def sbom_page(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Pagina SBOM: Software Bill of Materials per asset dell'inventario."""
-    return templates.TemplateResponse("sbom.html", {"request": request})
+    return templates.TemplateResponse(request, "sbom.html")
 
 
 @app.get("/api/sbom")
@@ -854,7 +851,7 @@ def _actor(user: CurrentUser) -> dict:
 @app.get("/findings", response_class=HTMLResponse)
 def findings_page(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Pagina FINDINGS: ciclo di vita unificato (dedup + workflow + SLA)."""
-    return templates.TemplateResponse("findings.html", {"request": request})
+    return templates.TemplateResponse(request, "findings.html")
 
 
 @app.get("/api/findings")
@@ -1409,19 +1406,19 @@ def _sync_posture_findings(report: dict, actor: dict | None = None) -> None:
 @app.get("/intel", response_class=HTMLResponse)
 def intel_page(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Pagina INTEL: dashboard Full Posture (ASPM-style)."""
-    return templates.TemplateResponse("intel.html", {"request": request})
+    return templates.TemplateResponse(request, "intel.html")
 
 
 @app.get("/risk", response_class=HTMLResponse)
 def risk_page(request: Request, user: CurrentUser = Depends(get_current_user)):
     """Pagina RISK: prioritizzazione contestuale (EPSS/KEV + contesto + trend)."""
-    return templates.TemplateResponse("risk.html", {"request": request})
+    return templates.TemplateResponse(request, "risk.html")
 
 
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, user: CurrentUser = Depends(_admin_manager)):
     """Pagina di configurazione dell'applicativo (admin: scrittura; manager: lettura)."""
-    return templates.TemplateResponse("settings.html", {"request": request})
+    return templates.TemplateResponse(request, "settings.html")
 
 
 @app.get("/api/settings")
@@ -2984,7 +2981,7 @@ def api_assets_delete(index: int, request: Request,
 @app.get("/admin", response_class=HTMLResponse)
 def admin_page(request: Request, user: CurrentUser = Depends(_admin_only)):
     """Pagina ADMIN: gestione utenti, gruppi e membership. Solo admin."""
-    return templates.TemplateResponse("admin.html", {"request": request})
+    return templates.TemplateResponse(request, "admin.html")
 
 
 @app.get("/api/users")
